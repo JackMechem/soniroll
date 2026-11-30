@@ -20,6 +20,20 @@ const nextConfig: NextConfig = {
   transpilePackages: ["@jam-practice/convex", "@jam-practice/core"],
   // The app's version (bump `version` in package.json), shown under the sidebar logo — lib/version.ts.
   env: { NEXT_PUBLIC_APP_VERSION: pkg.version },
+  // Basic hardening: no other site may frame soniroll (clickjacking), browsers don't guess file
+  // types, and links out don't carry full addresses (they can hold ids and tokens).
+  async headers() {
+    return [
+      {
+        source: "/:path*",
+        headers: [
+          { key: "X-Frame-Options", value: "SAMEORIGIN" },
+          { key: "X-Content-Type-Options", value: "nosniff" },
+          { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
+        ],
+      },
+    ];
+  },
   // The landing page briefly lived at /welcome before moving to "/".
   async redirects() {
     return [
