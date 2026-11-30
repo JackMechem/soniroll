@@ -33,6 +33,22 @@ export const CHANGE_KINDS: { kind: ChangeKind; label: string }[] = [
 
 export const RELEASES: Release[] = [
   {
+    version: "0.10.19",
+    date: "2026-11-30",
+    title: "Ready to share",
+    summary: "Clearer error messages, safer sharing and uploads, and broken links that explain themselves.",
+    changes: [
+      { kind: "fixed", text: "Error messages say what went wrong (like **your online storage is full**) instead of just \"Server Error\"." },
+      { kind: "fixed", text: "A broken or cut-off link to a chart, recording, post or lesson shows \"not found\" instead of an error page." },
+      { kind: "fixed", text: "Deleting your account now also deletes your chord charts, chart folders and saved Practice Timer sessions." },
+      { kind: "fixed", text: "Followers and Following lists no longer show the names of people whose profile is private." },
+      { kind: "fixed", text: "Your files and scores can only be opened through a shared Shed Note if you put them in it yourself." },
+      { kind: "improved", text: "Profile pictures, banners, lesson files and hand-ins count towards your online storage like other uploads, and profile images must be pictures of up to 10 MB." },
+      { kind: "improved", text: "Confirmation codes stop working after five wrong tries." },
+      { kind: "improved", text: "Lesson invites and offered times can be emailed up to 20 times an hour and 50 a day; past that, copy the link and send it yourself." },
+    ],
+  },
+  {
     version: "0.10.18",
     date: "2026-11-23",
     title: "A real PDF editor, sections, and Back and Forward everywhere",
