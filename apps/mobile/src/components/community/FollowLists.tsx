@@ -51,7 +51,7 @@ function PersonList({ people, emptyText }: { people: PersonRow[] | undefined; em
           >
             <UserAvatar url={person.avatarUrl} size="sm" />
             <Text numberOfLines={1} className="font-ui text-sm" style={{ color: colors.muted }}>
-              No profile yet
+              Private profile
             </Text>
           </View>
         ),

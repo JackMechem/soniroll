@@ -38,7 +38,7 @@ function PersonList({ people, emptyText }: { people: PersonRow[] | undefined; em
             className="flex items-center gap-3 px-4 py-2.5 text-muted"
           >
             <UserAvatar url={person.avatarUrl} size="sm" />
-            <span className="truncate text-sm">No profile yet</span>
+            <span className="truncate text-sm">Private profile</span>
           </div>
         ),
       )}
