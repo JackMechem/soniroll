@@ -15,6 +15,7 @@ import {
   titleKey,
   uniqueTitle,
 } from "@jam-practice/core/shedNotes";
+import { splitNote } from "@jam-practice/core/shedNoteBlocks";
 
 /**
  * Shed Notes — markdown notes private to their owner, linked to each other with `[[Title]]` and
@@ -278,6 +279,42 @@ export const create = mutation({
 
 /** Adds a line at the end of a note (a task note's link in its routine's notes, a recording just
     made for a task). Only for a note that isn't open in an editor: the open one adds it there. */
+/** Saves a new body. When an editor (not the owner) saves, it also notes which of the editor's own
+    files and scores they added: only those can be opened by the note's other readers
+    (`sharedInNote`), so a note's owner can't open your things just by sharing a note with you to
+    edit and naming them in it. */
+async function writeBody(ctx: MutationCtx, note: Doc<"shedNotes">, userId: Id<"users">, role: "owner" | "write", body: string) {
+  let editorItems = note.editorItems;
+  if (role === "write") {
+    const before = new Set(noteItemNeedles(note.body));
+    for (const needle of noteItemNeedles(body)) {
+      if (before.has(needle) || editorItems?.some((e) => e.userId === userId && e.needle === needle)) continue;
+      if (await ownsNeedle(ctx, userId, needle)) editorItems = [...(editorItems ?? []), { userId, needle }].slice(-200);
+    }
+  }
+  await ctx.db.patch(note._id, { body, links: linkKeys(body), tags: findTags(body), updatedAt: Date.now(), ...(editorItems !== note.editorItems ? { editorItems } : {}) });
+}
+
+/** The files (`file:<ref>`) and scores (their ids) shown in a note body, as `sharedInNote` looks for them. */
+function noteItemNeedles(body: string): string[] {
+  return splitNote(body).flatMap((p) => (p.kind === "file" && !p.ref.startsWith("https:") ? [`file:${p.ref}`] : p.kind === "score" && p.id ? [p.id] : []));
+}
+
+/** Whether `needle` (from `noteItemNeedles`) is one of `userId`'s own files, recordings, songs or scores. */
+async function ownsNeedle(ctx: MutationCtx, userId: Id<"users">, needle: string): Promise<boolean> {
+  if (!needle.startsWith("file:")) {
+    const id = ctx.db.normalizeId("scores", needle);
+    return !!id && (await ctx.db.get(id))?.userId === userId;
+  }
+  const ref = needle.slice(5);
+  const slash = ref.indexOf("/");
+  const kind = slash < 0 ? "file" : ref.slice(0, slash);
+  const raw = slash < 0 ? ref : ref.slice(slash + 1);
+  const table = kind === "file" ? "files" : kind === "recording" ? "recordings" : kind === "song" ? "tuneSongs" : null;
+  const id = table ? ctx.db.normalizeId(table, raw) : null;
+  return !!id && (await ctx.db.get(id))?.userId === userId;
+}
+
 export const appendLine = mutation({
   args: { id: v.id("shedNotes"), line: v.string() },
   handler: async (ctx, { id, line }) => {
@@ -290,7 +327,7 @@ export const appendLine = mutation({
     if (!clean) return;
     const body = note.body.replace(/\s*$/, "") + (note.body.trim() ? "\n" : "") + clean + "\n";
     if (body.length > MAX_BODY) throw new Error(`A note can hold up to ${MAX_BODY.toLocaleString()} characters.`);
-    await ctx.db.patch(id, { body, links: linkKeys(body), tags: findTags(body), updatedAt: Date.now() });
+    await writeBody(ctx, note, userId, role, body);
   },
 });
 
@@ -308,7 +345,7 @@ export const addRecording = mutation({
     if (!clean) return;
     const body = addRecordingToNote(note.body, clean);
     if (body.length > MAX_BODY) throw new Error(`A note can hold up to ${MAX_BODY.toLocaleString()} characters.`);
-    await ctx.db.patch(id, { body, links: linkKeys(body), tags: findTags(body), updatedAt: Date.now() });
+    await writeBody(ctx, note, userId, role, body);
   },
 });
 
@@ -323,7 +360,7 @@ export const save = mutation({
     if (role !== "owner" && role !== "write") throw new Error("You can only read this note.");
     if (body.length > MAX_BODY) throw new Error(`A note can hold up to ${MAX_BODY.toLocaleString()} characters.`);
     if (body === note.body) return;
-    await ctx.db.patch(id, { body, links: linkKeys(body), tags: findTags(body), updatedAt: Date.now() });
+    await writeBody(ctx, note, userId, role, body);
   },
 });
 

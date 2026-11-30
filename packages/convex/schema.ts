@@ -762,6 +762,9 @@ export default defineSchema({
     shareDepth: v.optional(v.literal("one")),
     /** The template it was made from (or last had applied), if any. */
     templateId: v.optional(v.id("shedNoteTemplates")),
+    /** Files (`file:<ref>`) and scores (ids) that someone it's shared with to edit put in it, and
+        whose they are: the only items of theirs its other readers may open (`sharedInNote`). */
+    editorItems: v.optional(v.array(v.object({ userId: v.id("users"), needle: v.string() }))),
     createdAt: v.number(),
     updatedAt: v.number(),
   })

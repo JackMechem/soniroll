@@ -72,8 +72,8 @@ export async function sharedInLesson(ctx: QueryCtx, userId: Id<"users">, ownerId
 }
 
 /** Whether a score (or file) is shown in a Shed Note that the viewer can see (shared with them, or
-    by its link) and that its owner can edit: their own note, or one shared with them to edit (a
-    picture someone pasted into your note is theirs). */
+    by its link) and that its owner put there: their own note, or one shared with them to edit that
+    they added it to themselves (`editorItems`; a picture someone pasted into your note is theirs). */
 export async function sharedInNote(ctx: QueryCtx, userId: Id<"users"> | null, ownerId: Id<"users">, scoreId: string, noteId?: string, token?: string) {
   let note = null;
   if (token) {
@@ -94,7 +94,10 @@ export async function sharedInNote(ctx: QueryCtx, userId: Id<"users"> | null, ow
     if (note && !(await noteAccess(ctx, note, userId))) return false;
   }
   if (!note || !note.body.includes(scoreId)) return false;
-  return note.userId === ownerId || (await noteAccess(ctx, note, ownerId)) === "write";
+  if (note.userId === ownerId) return true;
+  // Someone else's item: only if they put it there themselves while they could edit the note.
+  if (!note.editorItems?.some((e) => e.userId === ownerId && e.needle === scoreId)) return false;
+  return (await noteAccess(ctx, note, ownerId)) === "write";
 }
 
 /** One score with its music; null when it's gone or you can't see it. Yours; or someone else's
