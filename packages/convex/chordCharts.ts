@@ -408,6 +408,39 @@ export const purgeOrphans = internalMutation({
   },
 });
 
+/** Deletes every chart, folder and folder entry of a deleted account, in background batches
+    (part of `account.performDelete`; a big library is more than one function may read). */
+export const purgeUser = internalMutation({
+  args: { userId: v.id("users") },
+  handler: async (ctx, { userId }) => {
+    const again = () => ctx.scheduler.runAfter(0, internal.chordCharts.purgeUser, { userId });
+    const songs = await ctx.db
+      .query("chordChartSongs")
+      .withIndex("by_user", (q) => q.eq("userId", userId))
+      .take(100);
+    for (const song of songs) await deleteSongAndBars(ctx, song._id);
+    if (songs.length) {
+      await again();
+      return;
+    }
+    const entries = await ctx.db
+      .query("chordChartPlaylistEntries")
+      .withIndex("by_user", (q) => q.eq("userId", userId))
+      .take(PURGE_BATCH);
+    for (const e of entries) await ctx.db.delete(e._id);
+    if (entries.length) {
+      await again();
+      return;
+    }
+    const playlists = await ctx.db
+      .query("chordChartPlaylists")
+      .withIndex("by_user", (q) => q.eq("userId", userId))
+      .take(PURGE_BATCH);
+    for (const p of playlists) await ctx.db.delete(p._id);
+    if (playlists.length === PURGE_BATCH) await again();
+  },
+});
+
 type LegacySong = {
   id: string;
   title: string;

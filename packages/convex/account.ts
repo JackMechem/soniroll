@@ -314,6 +314,16 @@ export const performDelete = internalMutation({
       .collect();
     for (const row of fileFolders) await ctx.db.delete(row._id);
 
+    // Chord charts and their folders (in background batches; a library can hold thousands).
+    await ctx.scheduler.runAfter(0, internal.chordCharts.purgeUser, { userId });
+
+    // Practice Timer sessions.
+    for (const row of await ctx.db
+      .query("practiceSessions")
+      .withIndex("by_user", (q) => q.eq("userId", userId))
+      .collect())
+      await ctx.db.delete(row._id);
+
     // Score Writer scores.
     const scores = await ctx.db
       .query("scores")
