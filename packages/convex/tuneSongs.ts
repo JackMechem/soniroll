@@ -1,4 +1,4 @@
-import { v } from "convex/values";
+import { ConvexError, v } from "convex/values";
 import { getAuthUserId } from "@convex-dev/auth/server";
 import { mutation, query } from "./_generated/server";
 import { MAX_FILE_BYTES, assertFits, assertPlanForOnline } from "./lib/storage";
@@ -52,7 +52,7 @@ export const set = mutation({
   },
   handler: async (ctx, args) => {
     const userId = await getAuthUserId(ctx);
-    if (!userId) throw new Error("Sign in to add a song.");
+    if (!userId) throw new ConvexError("Sign in to add a song.");
     const existing = await ctx.db
       .query("tuneSongs")
       .withIndex("by_user_tune", (q) => q.eq("userId", userId).eq("tuneId", args.tuneId))
@@ -67,9 +67,9 @@ export const set = mutation({
       where = { storageId: args.storageId };
     } else if (args.device) {
       const size = Math.max(0, Math.round(args.size ?? 0));
-      if (size > MAX_FILE_BYTES) throw new Error(`Songs can be up to ${MAX_FILE_BYTES / (1024 * 1024)} MB.`);
+      if (size > MAX_FILE_BYTES) throw new ConvexError(`Songs can be up to ${MAX_FILE_BYTES / (1024 * 1024)} MB.`);
       where = { device: cleanDevice(args.device), size };
-    } else throw new Error("The song didn't arrive — try again.");
+    } else throw new ConvexError("The song didn't arrive — try again.");
     // A new song for the tune keeps the old one's Files folder and tags.
     const kept = existing.length ? await metaFor(ctx, userId, "song", existing[0]._id) : null;
     for (const row of existing) {

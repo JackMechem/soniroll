@@ -1,4 +1,4 @@
-import { v } from "convex/values";
+import { ConvexError, v } from "convex/values";
 import { getAuthUserId } from "@convex-dev/auth/server";
 import type { Doc, Id } from "./_generated/dataModel";
 import { mutation, query, type MutationCtx, type QueryCtx } from "./_generated/server";
@@ -26,13 +26,13 @@ import { splitNote } from "@jam-practice/core/shedNoteBlocks";
 
 async function me(ctx: QueryCtx | MutationCtx) {
   const userId = await getAuthUserId(ctx);
-  if (!userId) throw new Error("Sign in to use Shed Notes.");
+  if (!userId) throw new ConvexError("Sign in to use Shed Notes.");
   return userId;
 }
 
 async function ownNote(ctx: QueryCtx | MutationCtx, userId: Id<"users">, noteId: Id<"shedNotes">) {
   const note = await ctx.db.get(noteId);
-  if (!note || note.userId !== userId) throw new Error("That note isn't there any more.");
+  if (!note || note.userId !== userId) throw new ConvexError("That note isn't there any more.");
   return note;
 }
 
@@ -240,13 +240,13 @@ export const attachedTo = query({
 const attachArg = v.optional(v.object({ target: v.string(), label: v.string() }));
 
 async function attach(ctx: MutationCtx, userId: Id<"users">, noteId: Id<"shedNotes">, target: string, label: string) {
-  if (!parseTargetKey(target)) throw new Error("Can't attach a note there.");
+  if (!parseTargetKey(target)) throw new ConvexError("Can't attach a note there.");
   const existing = await ctx.db
     .query("shedNoteLinks")
     .withIndex("by_user_target", (q) => q.eq("userId", userId).eq("target", target))
     .collect();
   if (existing.some((e) => e.noteId === noteId)) return;
-  if (existing.length >= 50) throw new Error("That has as many notes attached as it can take.");
+  if (existing.length >= 50) throw new ConvexError("That has as many notes attached as it can take.");
   await ctx.db.insert("shedNoteLinks", { userId, noteId, target, label: label.slice(0, 200), createdAt: Date.now() });
 }
 
@@ -256,7 +256,7 @@ export const create = mutation({
   handler: async (ctx, args) => {
     const userId = await me(ctx);
     const taken = new Set((await allNotes(ctx, userId)).map((n) => n.titleKey));
-    if (taken.size >= 5000) throw new Error("You've reached the most notes an account can hold.");
+    if (taken.size >= 5000) throw new ConvexError("You've reached the most notes an account can hold.");
     const title = uniqueTitle(args.title ?? "Untitled", taken);
     const body = (args.body ?? "").slice(0, MAX_BODY);
     const now = Date.now();
@@ -320,13 +320,13 @@ export const appendLine = mutation({
   handler: async (ctx, { id, line }) => {
     const userId = await me(ctx);
     const note = await ctx.db.get(id);
-    if (!note) throw new Error("That note isn't there any more.");
+    if (!note) throw new ConvexError("That note isn't there any more.");
     const role = await noteAccess(ctx, note, userId);
-    if (role !== "owner" && role !== "write") throw new Error("You can only read this note.");
+    if (role !== "owner" && role !== "write") throw new ConvexError("You can only read this note.");
     const clean = line.replace(/[\r\n]+/g, " ").trim().slice(0, 1000);
     if (!clean) return;
     const body = note.body.replace(/\s*$/, "") + (note.body.trim() ? "\n" : "") + clean + "\n";
-    if (body.length > MAX_BODY) throw new Error(`A note can hold up to ${MAX_BODY.toLocaleString()} characters.`);
+    if (body.length > MAX_BODY) throw new ConvexError(`A note can hold up to ${MAX_BODY.toLocaleString()} characters.`);
     await writeBody(ctx, note, userId, role, body);
   },
 });
@@ -338,13 +338,13 @@ export const addRecording = mutation({
   handler: async (ctx, { id, line }) => {
     const userId = await me(ctx);
     const note = await ctx.db.get(id);
-    if (!note) throw new Error("That note isn't there any more.");
+    if (!note) throw new ConvexError("That note isn't there any more.");
     const role = await noteAccess(ctx, note, userId);
-    if (role !== "owner" && role !== "write") throw new Error("You can only read this note.");
+    if (role !== "owner" && role !== "write") throw new ConvexError("You can only read this note.");
     const clean = line.replace(/[\r\n]+/g, " ").trim().slice(0, 1000);
     if (!clean) return;
     const body = addRecordingToNote(note.body, clean);
-    if (body.length > MAX_BODY) throw new Error(`A note can hold up to ${MAX_BODY.toLocaleString()} characters.`);
+    if (body.length > MAX_BODY) throw new ConvexError(`A note can hold up to ${MAX_BODY.toLocaleString()} characters.`);
     await writeBody(ctx, note, userId, role, body);
   },
 });
@@ -355,10 +355,10 @@ export const save = mutation({
   handler: async (ctx, { id, body }) => {
     const userId = await me(ctx);
     const note = await ctx.db.get(id);
-    if (!note) throw new Error("That note isn't there any more.");
+    if (!note) throw new ConvexError("That note isn't there any more.");
     const role = await noteAccess(ctx, note, userId);
-    if (role !== "owner" && role !== "write") throw new Error("You can only read this note.");
-    if (body.length > MAX_BODY) throw new Error(`A note can hold up to ${MAX_BODY.toLocaleString()} characters.`);
+    if (role !== "owner" && role !== "write") throw new ConvexError("You can only read this note.");
+    if (body.length > MAX_BODY) throw new ConvexError(`A note can hold up to ${MAX_BODY.toLocaleString()} characters.`);
     if (body === note.body) return;
     await writeBody(ctx, note, userId, role, body);
   },
@@ -373,7 +373,7 @@ export const rename = mutation({
     const userId = await me(ctx);
     const note = await ownNote(ctx, userId, args.id);
     let title = cleanTitle(args.title);
-    if (!title) throw new Error("Give the note a title.");
+    if (!title) throw new ConvexError("Give the note a title.");
     if (title === note.title) return title;
     if (args.unique) {
       const taken = new Set((await allNotes(ctx, userId)).filter((n) => n._id !== note._id).map((n) => n.titleKey));
@@ -381,7 +381,7 @@ export const rename = mutation({
       if (title === note.title) return title;
     }
     const key = titleKey(title);
-    if (await titleTaken(ctx, userId, key, note._id)) throw new Error(`There's already a note called "${title}".`);
+    if (await titleTaken(ctx, userId, key, note._id)) throw new ConvexError(`There's already a note called "${title}".`);
     const now = Date.now();
     if (key !== note.titleKey) {
       for (const other of await allNotes(ctx, userId)) {
@@ -460,9 +460,9 @@ export const createFolder = mutation({
   handler: async (ctx, args) => {
     const userId = await me(ctx);
     const path = cleanFolder(args.path);
-    if (!path) throw new Error("Give the folder a name.");
+    if (!path) throw new ConvexError("Give the folder a name.");
     const rows = await folderRows(ctx, userId);
-    if (rows.length >= 2000) throw new Error("That's as many folders as an account can hold.");
+    if (rows.length >= 2000) throw new ConvexError("That's as many folders as an account can hold.");
     if (rows.some((r) => r.path === path)) return path;
     await ctx.db.insert("shedNoteFolders", { userId, path, createdAt: Date.now() });
     return path;
@@ -478,7 +478,7 @@ export const renameFolder = mutation({
     const from = cleanFolder(args.from);
     const to = cleanFolder(args.to);
     if (!from || !to || from === to) return;
-    if (inside(from, to)) throw new Error("A folder can't go inside itself.");
+    if (inside(from, to)) throw new ConvexError("A folder can't go inside itself.");
     for (const n of await allNotes(ctx, userId)) {
       if (inside(from, n.folder)) await ctx.db.patch(n._id, { folder: to + n.folder.slice(from.length) });
     }
@@ -587,7 +587,7 @@ export const importNotes = mutation({
   },
   handler: async (ctx, args) => {
     const userId = await me(ctx);
-    if (args.notes.length > 100 || args.folders.length > 2000) throw new Error("Too many notes at once.");
+    if (args.notes.length > 100 || args.folders.length > 2000) throw new ConvexError("Too many notes at once.");
     const now = Date.now();
     const result = { created: 0, replaced: 0, skipped: 0 };
 

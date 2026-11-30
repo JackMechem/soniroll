@@ -1,4 +1,4 @@
-import { v } from "convex/values";
+import { ConvexError, v } from "convex/values";
 import { getAuthUserId } from "@convex-dev/auth/server";
 import { mutation, query, QueryCtx } from "./_generated/server";
 import { Id } from "./_generated/dataModel";
@@ -43,8 +43,8 @@ export const follow = mutation({
   args: { targetUserId: v.id("users") },
   handler: async (ctx, { targetUserId }) => {
     const userId = await getAuthUserId(ctx);
-    if (!userId) throw new Error("Not signed in");
-    if (userId === targetUserId) throw new Error("Can't follow yourself.");
+    if (!userId) throw new ConvexError("Not signed in");
+    if (userId === targetUserId) throw new ConvexError("Can't follow yourself.");
     const existing = await ctx.db
       .query("follows")
       .withIndex("by_pair", (q) => q.eq("followerId", userId).eq("followingId", targetUserId))
@@ -62,7 +62,7 @@ export const unfollow = mutation({
   args: { targetUserId: v.id("users") },
   handler: async (ctx, { targetUserId }) => {
     const userId = await getAuthUserId(ctx);
-    if (!userId) throw new Error("Not signed in");
+    if (!userId) throw new ConvexError("Not signed in");
     const existing = await ctx.db
       .query("follows")
       .withIndex("by_pair", (q) => q.eq("followerId", userId).eq("followingId", targetUserId))

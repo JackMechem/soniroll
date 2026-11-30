@@ -9,6 +9,7 @@ import { TrashIcon } from '@/components/icons';
 import { LoadingSpinner } from '@/components/LoadingSpinner';
 import { UserAvatar } from '@/components/UserAvatar';
 import { useAppTheme } from '@/theme/ThemeProvider';
+import { errorMessage } from '@jam-practice/core/errorMessage';
 
 const AVATAR_SIZE = 400;
 const JPEG_QUALITY = 0.85;
@@ -64,7 +65,7 @@ export function AvatarUpload({ avatarUrl, name }: { avatarUrl: string | null; na
       const { storageId } = await uploadRes.json();
       await setAvatar({ storageId });
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Couldn't upload that picture.");
+      setError(errorMessage(err, "Couldn't upload that picture."));
     } finally {
       setUploading(false);
     }

@@ -69,6 +69,7 @@ import {
 import { useAppTheme } from '@/theme/ThemeProvider';
 import { useToolActivity } from '@/lib/toolTime';
 import { useKeepAwakeWhile } from '@/lib/useKeepAwake';
+import { errorMessage } from '@jam-practice/core/errorMessage';
 
 /** The web's Time Test icon is a target. */
 function TargetIcon({ color, size = 18 }: IconProps) {
@@ -316,7 +317,7 @@ function TimeTestScreen() {
             }
             scrollToResults.current = true;
           } catch (e) {
-            setError(e instanceof Error ? e.message : "Couldn't work out the take.");
+            setError(errorMessage(e, "Couldn't work out the take."));
           } finally {
             setAnalyzing(false);
           }
@@ -349,7 +350,7 @@ function TimeTestScreen() {
     if (!result) return;
     setError(null);
     void playTake(result.take, { from, latencyMs: gradeParams.latencyMs, clickVolume: settings.playClick ? volume : 0, soundId }).catch((e) =>
-      setError(e instanceof Error ? e.message : "Couldn't play the take."),
+      setError(errorMessage(e, "Couldn't play the take.")),
     );
   };
 

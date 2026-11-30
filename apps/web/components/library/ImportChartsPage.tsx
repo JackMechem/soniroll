@@ -9,6 +9,7 @@ import { DownloadIcon, LibraryIcon, TrashIcon } from "@/components/tools";
 import { decodeChartString, looksLikeChartString } from "@/lib/chartString";
 import { parseIrealPlaylist } from "@/lib/iRealPro";
 import { useChordChartsLibrary } from "@/lib/useChordChartsLibrary";
+import { errorMessage } from "@jam-practice/core/errorMessage";
 
 /** A soniroll chart link first, quietly falling back to an iReal Pro playlist link — never naming
     iReal Pro anywhere a user can see. */
@@ -39,7 +40,7 @@ export default function ImportChartsPage() {
     try {
       playlist = parsePlaylistInput(input);
     } catch (e) {
-      setStatus({ kind: "error", message: e instanceof Error ? e.message : "Couldn't read that." });
+      setStatus({ kind: "error", message: errorMessage(e, "Couldn't read that.") });
       return;
     }
     setImporting(true);
@@ -61,7 +62,7 @@ export default function ImportChartsPage() {
       setText("");
       if (fileRef.current) fileRef.current.value = "";
     } catch (e) {
-      setStatus({ kind: "error", message: e instanceof Error ? e.message : "Couldn't import that link." });
+      setStatus({ kind: "error", message: errorMessage(e, "Couldn't import that link.") });
     } finally {
       setImporting(false);
     }

@@ -1,5 +1,5 @@
 import { getAuthUserId } from "@convex-dev/auth/server";
-import { v } from "convex/values";
+import { ConvexError, v } from "convex/values";
 import type { Id } from "./_generated/dataModel";
 import { mutation, query, type QueryCtx } from "./_generated/server";
 import { kindArg } from "./files";
@@ -57,13 +57,13 @@ export const save = mutation({
   args: { ...target, data: v.string(), baseRev: v.optional(v.number()) },
   handler: async (ctx, { data, baseRev, ...t }) => {
     const userId = await getAuthUserId(ctx);
-    if (!userId) throw new Error("Sign in to save your markings.");
+    if (!userId) throw new ConvexError("Sign in to save your markings.");
     const found = await findRow(ctx, userId, t);
     const owned = found?.fileId
       ? (await ctx.db.get(found.fileId))?.userId === userId
       : !!(t.kind && t.id && (await storedItemById(ctx, userId, t.kind, t.id, false)));
-    if (!found || !owned) throw new Error("This file isn't yours to mark up.");
-    if (data.length > MAX_DATA) throw new Error("There are too many markings on this PDF to save. Clear some and try again.");
+    if (!found || !owned) throw new ConvexError("This file isn't yours to mark up.");
+    if (data.length > MAX_DATA) throw new ConvexError("There are too many markings on this PDF to save. Clear some and try again.");
     const current = found.row?.rev ?? 0;
     if (found.row && baseRev !== undefined && baseRev !== current) {
       return { ok: false as const, rev: current, data: found.row.data, updatedAt: found.row.updatedAt };

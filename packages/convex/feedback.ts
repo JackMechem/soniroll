@@ -1,4 +1,4 @@
-import { v } from "convex/values";
+import { ConvexError, v } from "convex/values";
 import { assertUploadsOpen, siteFlags } from "./lib/site";
 import { getAuthUserId } from "@convex-dev/auth/server";
 import { internalMutation, mutation, query, type MutationCtx } from "./_generated/server";
@@ -34,19 +34,19 @@ export const submit = mutation({
   handler: async (ctx, a) => {
     const userId = await getAuthUserId(ctx);
     const message = a.message.trim().slice(0, MAX_MESSAGE);
-    if (!message && a.kind !== "report") throw new Error("Write a few words first.");
-    if (a.screenshotId && !userId) throw new Error("Sign in to attach a screenshot.");
+    if (!message && a.kind !== "report") throw new ConvexError("Write a few words first.");
+    if (a.screenshotId && !userId) throw new ConvexError("Sign in to attach a screenshot.");
     if (a.screenshotId) {
       const meta = await ctx.db.system.get(a.screenshotId);
       if (!meta || meta.size > MAX_SCREENSHOT_BYTES || !meta.contentType?.startsWith("image/")) {
         if (meta) await ctx.storage.delete(a.screenshotId);
-        throw new Error("Attach a picture of up to 10 MB.");
+        throw new ConvexError("Attach a picture of up to 10 MB.");
       }
     }
     const now = Date.now();
     if ((await siteFlags(ctx)).feedbackPaused) {
       if (a.screenshotId) await ctx.storage.delete(a.screenshotId);
-      throw new Error("Feedback is paused right now. Try again a bit later.");
+      throw new ConvexError("Feedback is paused right now. Try again a bit later.");
     }
     if (!userId) {
       // Signed-out messages share one site-wide limit, so a script can't flood the inbox.
@@ -56,7 +56,7 @@ export const submit = mutation({
           .withIndex("by_createdAt", (q) => q.gt("createdAt", now - 3_600_000))
           .collect()
       ).filter((f) => !f.userId);
-      if (anon.length >= MAX_ANON_PER_HOUR) throw new Error("Lots of people are sending feedback right now. Try again in a bit, or sign in to send it.");
+      if (anon.length >= MAX_ANON_PER_HOUR) throw new ConvexError("Lots of people are sending feedback right now. Try again in a bit, or sign in to send it.");
     }
     if (userId) {
       const recent = await ctx.db
@@ -66,7 +66,7 @@ export const submit = mutation({
         .take(MAX_PER_HOUR);
       if (recent.length >= MAX_PER_HOUR && recent[MAX_PER_HOUR - 1].createdAt > now - 3_600_000) {
         if (a.screenshotId) await ctx.storage.delete(a.screenshotId);
-        throw new Error("That's a lot of feedback in one hour — thanks! Try again a bit later.");
+        throw new ConvexError("That's a lot of feedback in one hour — thanks! Try again a bit later.");
       }
     }
     const email = (a.email ?? "").trim().toLowerCase();
@@ -122,7 +122,7 @@ export const generateUploadUrl = mutation({
   args: {},
   handler: async (ctx) => {
     await assertUploadsOpen(ctx);
-    if (!(await getAuthUserId(ctx))) throw new Error("Sign in to attach a screenshot.");
+    if (!(await getAuthUserId(ctx))) throw new ConvexError("Sign in to attach a screenshot.");
     return ctx.storage.generateUploadUrl();
   },
 });

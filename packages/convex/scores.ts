@@ -1,4 +1,4 @@
-import { v } from "convex/values";
+import { ConvexError, v } from "convex/values";
 import { getAuthUserId } from "@convex-dev/auth/server";
 import type { Id } from "./_generated/dataModel";
 import { mutation, query, type MutationCtx, type QueryCtx } from "./_generated/server";
@@ -18,22 +18,22 @@ const MAX_JSON = 700_000;
 
 async function me(ctx: QueryCtx | MutationCtx) {
   const userId = await getAuthUserId(ctx);
-  if (!userId) throw new Error("Sign in to save scores to your account.");
+  if (!userId) throw new ConvexError("Sign in to save scores to your account.");
   return userId;
 }
 
 async function own(ctx: QueryCtx | MutationCtx, userId: Id<"users">, id: Id<"scores">) {
   const row = await ctx.db.get(id);
-  if (!row || row.userId !== userId) throw new Error("That score isn't there any more.");
+  if (!row || row.userId !== userId) throw new ConvexError("That score isn't there any more.");
   return row;
 }
 
 function prepare(raw: unknown) {
   const data = raw as { title?: unknown; measures?: unknown; timeSignature?: unknown } | null;
   if (!data || typeof data !== "object" || !Array.isArray(data.measures) || !data.measures.length || data.measures.length > 4000 || typeof data.timeSignature !== "object") {
-    throw new Error("That isn't a score.");
+    throw new ConvexError("That isn't a score.");
   }
-  if (JSON.stringify(data).length > MAX_JSON) throw new Error("That score is too long to save.");
+  if (JSON.stringify(data).length > MAX_JSON) throw new ConvexError("That score is too long to save.");
   const title = typeof data.title === "string" ? data.title.trim().slice(0, 200) : "";
   return { data, title: title || "Untitled score", measureCount: data.measures.length };
 }
@@ -126,7 +126,7 @@ export const create = mutation({
   handler: async (ctx, args) => {
     const userId = await me(ctx);
     const count = (await ctx.db.query("scores").withIndex("by_user", (q) => q.eq("userId", userId)).take(MAX_SCORES + 1)).length;
-    if (count >= MAX_SCORES) throw new Error("You've reached the most scores an account can hold.");
+    if (count >= MAX_SCORES) throw new ConvexError("You've reached the most scores an account can hold.");
     const now = Date.now();
     const id = await ctx.db.insert("scores", { userId, ...prepare(args.data), createdAt: now, updatedAt: now });
     return id as string;

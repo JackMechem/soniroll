@@ -5,6 +5,7 @@ import { useCallback, useEffect, useSyncExternalStore } from "react";
 import { api } from "@jam-practice/convex/_generated/api";
 import type { Row } from "@jam-practice/convex/inbox";
 import { recentIssues, recentPulls } from "@/lib/githubWork";
+import { errorMessage } from "@jam-practice/core/errorMessage";
 
 /**
  * The admin inbox, read through `inbox.list` (an action, because on dev and previews it reaches
@@ -26,7 +27,7 @@ const subscribe = (l: () => void) => {
   return () => listeners.delete(l);
 };
 
-const errorText = (e: unknown) => (e instanceof Error ? e.message : String(e)).replace(/^[\s\S]*?Uncaught Error:\s*/, "").split("\n")[0];
+const errorText = (e: unknown) => errorMessage(e);
 
 export function useInbox() {
   const listAction = useAction(api.inbox.list);

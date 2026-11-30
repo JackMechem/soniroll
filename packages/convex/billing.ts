@@ -1,4 +1,4 @@
-import { v } from "convex/values";
+import { ConvexError, v } from "convex/values";
 import { getAuthUserId } from "@convex-dev/auth/server";
 import { Polar } from "@convex-dev/polar";
 import { subscriptionsRevoke } from "@polar-sh/sdk/funcs/subscriptionsRevoke.js";
@@ -27,7 +27,7 @@ type UserInfo = { userId: string; email: string };
 export const polar: Polar<DataModel> = new Polar<DataModel>(components.polar, {
   getUserInfo: async (ctx): Promise<UserInfo> => {
     const user: UserInfo | null = await ctx.runQuery(internal.billing.signedInUser, {});
-    if (!user) throw new Error("Sign in first.");
+    if (!user) throw new ConvexError("Sign in first.");
     return user;
   },
 });
@@ -136,11 +136,11 @@ export const checkout = action({
   args: { productId: v.string() },
   handler: async (ctx, { productId }): Promise<{ url: string; embedOrigin: string }> => {
     const user: UserInfo | null = await ctx.runQuery(internal.billing.signedInUser, {});
-    if (!user) throw new Error("Sign in to get a storage plan.");
+    if (!user) throw new ConvexError("Sign in to get a storage plan.");
     const known: boolean = await ctx.runQuery(internal.billing.isPlanProduct, { productId });
-    if (!known) throw new Error("That plan isn't on sale any more. Reload the page and pick another.");
+    if (!known) throw new ConvexError("That plan isn't on sale any more. Reload the page and pick another.");
     const current: boolean = await ctx.runQuery(internal.billing.hasPlan, { userId: user.userId as Id<"users"> });
-    if (current) throw new Error("You already have a plan. Change it from Manage plan.");
+    if (current) throw new ConvexError("You already have a plan. Change it from Manage plan.");
     try {
       const session = await polar.createCheckoutSession(ctx, {
         productIds: [productId],
@@ -152,7 +152,7 @@ export const checkout = action({
       return { url: session.url, embedOrigin: new URL(siteUrl("/")).origin };
     } catch (e) {
       console.error("Polar checkout failed", e);
-      throw new Error("The checkout couldn't be opened. Try again in a minute, or send feedback if it keeps happening.");
+      throw new ConvexError("The checkout couldn't be opened. Try again in a minute, or send feedback if it keeps happening.");
     }
   },
 });
@@ -180,9 +180,9 @@ export const currentPlanInfo = internalQuery({
 /** The signed-in account's current plan, for the actions below (throws when there's none). */
 async function currentFor(ctx: ActionCtx) {
   const user: UserInfo | null = await ctx.runQuery(internal.billing.signedInUser, {});
-  if (!user) throw new Error("Sign in first.");
+  if (!user) throw new ConvexError("Sign in first.");
   const current = await ctx.runQuery(internal.billing.currentPlanInfo, { userId: user.userId as Id<"users"> });
-  if (!current.subscriptionId) throw new Error("You don't have a storage plan.");
+  if (!current.subscriptionId) throw new ConvexError("You don't have a storage plan.");
   return current as Required<typeof current> & { subscriptionId: string; productId: string; storageGb: number; cancelAtPeriodEnd: boolean };
 }
 
@@ -191,7 +191,7 @@ async function polarCall<T>(what: string, run: () => Promise<{ ok: true; value: 
   const result = await run();
   if (!result.ok) {
     console.error(`Polar: couldn't ${what}`, result.error);
-    throw new Error(`Couldn't ${what} just now. Try again in a minute, or send feedback if it keeps happening.`);
+    throw new ConvexError(`Couldn't ${what} just now. Try again in a minute, or send feedback if it keeps happening.`);
   }
   return result.value;
 }
@@ -205,9 +205,9 @@ export const changePlan = action({
     if (current.productId === productId) return;
     const plans: StoragePlan[] = await ctx.runQuery(internal.billing.planList, {});
     const next = plans.find((p) => p.productId === productId);
-    if (!next) throw new Error("That plan isn't on sale any more. Reload the page and pick another.");
+    if (!next) throw new ConvexError("That plan isn't on sale any more. Reload the page and pick another.");
     if (current.used > next.storageGb * GB) {
-      throw new Error(`You keep more than ${next.storageGb} GB online. Delete some files, or move them to this device, before switching to it.`);
+      throw new ConvexError(`You keep more than ${next.storageGb} GB online. Delete some files, or move them to this device, before switching to it.`);
     }
     await polarCall("switch your plan", () => subscriptionsUpdate(polar.polar, { id: current.subscriptionId, subscriptionUpdate: { productId } }));
   },
@@ -244,12 +244,12 @@ export const portal = action({
   args: {},
   handler: async (ctx): Promise<{ url: string }> => {
     const user: UserInfo | null = await ctx.runQuery(internal.billing.signedInUser, {});
-    if (!user) throw new Error("Sign in first.");
+    if (!user) throw new ConvexError("Sign in first.");
     try {
       return await polar.createCustomerPortalSession(ctx, { userId: user.userId, returnUrl: siteUrl(PLAN_PATH) });
     } catch (e) {
       console.error("Polar customer portal failed", e);
-      throw new Error("Your plan's page couldn't be opened. Try again in a minute, or send feedback if it keeps happening.");
+      throw new ConvexError("Your plan's page couldn't be opened. Try again in a minute, or send feedback if it keeps happening.");
     }
   },
 });

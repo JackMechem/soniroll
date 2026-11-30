@@ -5,6 +5,7 @@ import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from "rea
 import { api } from "@jam-practice/convex/_generated/api";
 import LoadingSpinner from "@/components/LoadingSpinner";
 import { CloseIcon, findToolLink, PlusIcon } from "@/components/tools";
+import { errorMessage } from "@jam-practice/core/errorMessage";
 
 // ---------------------------------------------------------------- metrics
 
@@ -127,7 +128,7 @@ export default function Analytics() {
         setLoadedRange(range);
         setError(null);
       })
-      .catch((e: Error) => live && setError(e.message));
+      .catch((e: unknown) => live && setError(errorMessage(e)));
     return () => {
       live = false;
     };

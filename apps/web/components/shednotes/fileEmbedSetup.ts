@@ -2,6 +2,7 @@ import { type EditorState, Facet, type Range, StateEffect, StateField } from "@c
 import { Decoration, type DecorationSet, EditorView, WidgetType } from "@codemirror/view";
 import { parseEmbedLine, parseEmbedName } from "@jam-practice/core/shedNoteBlocks";
 import { blockBox, unwatchBlockBox } from "./blockBox";
+import { errorMessage } from "@jam-practice/core/errorMessage";
 
 /**
  * Files in a note. A line that's only `![name](file:<ref>)` shows the file there (a picture, a PDF,
@@ -162,7 +163,8 @@ export async function uploadIntoNote(view: EditorView, files: File[], pos: numbe
       if (at !== undefined) insertOnOwnLine(view, at, embedText(job.name.replace(/\.\w+$/, ""), ref));
     } catch (e) {
       if (!view.dom.isConnected) return;
-      const error = e instanceof Error && e.message.length < 200 ? e.message : `Couldn't upload ${job.name}.`;
+      const text = errorMessage(e, `Couldn't upload ${job.name}.`);
+      const error = text.length < 200 ? text : `Couldn't upload ${job.name}.`;
       view.dispatch({ effects: setError.of({ id: job.id, error }) });
       setTimeout(() => {
         if (view.state.field(pendingField, false)?.some((p) => p.id === job.id)) view.dispatch({ effects: dropPending.of(job.id) });

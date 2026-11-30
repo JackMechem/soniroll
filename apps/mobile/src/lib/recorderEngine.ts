@@ -10,6 +10,7 @@ import {
   updateMetronomeSettings,
   updateMetronomeStructure,
 } from '@/lib/metronomeEngine';
+import { errorMessage } from '@jam-practice/core/errorMessage';
 
 /**
  * The Recorder tool's engine: one microphone take recorded straight to an M4A file (`expo-audio`'s
@@ -126,7 +127,7 @@ async function beginRecording() {
   } catch (e) {
     rec?.release();
     stopClick();
-    setSnapshot({ phase: 'idle', startedAt: null, level: 0, error: e instanceof Error ? e.message : "Couldn't start recording." });
+    setSnapshot({ phase: 'idle', startedAt: null, level: 0, error: errorMessage(e, "Couldn't start recording.") });
     return;
   }
   recorder = rec;

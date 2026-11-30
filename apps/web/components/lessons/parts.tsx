@@ -20,6 +20,7 @@ import type { IRealSong } from "@/lib/iRealPro";
 import { describeRepeat, formatMinutesShort, fromDateKey, lessonRoutineId, type Routine, type RoutineReport, todayKey, totalMinutes } from "@/lib/practiceLog";
 import { useChordChartsLibrary } from "@/lib/useChordChartsLibrary";
 import { noteSnippet } from "@jam-practice/core/shedNotes";
+import { errorMessage } from "@jam-practice/core/errorMessage";
 
 /** Pieces of the Lessons pages (`components/lessons/*`): a teacher's students and what they give
     them; a student's teachers and what they've been given. */
@@ -238,7 +239,7 @@ function ChartView({ chart, saveAs }: { chart: IRealSong; saveAs?: string }) {
                 const { added } = await importSongs([chart], saveAs);
                 setSaved(added ? `Saved to your charts, in "${saveAs}".` : "It's already in your charts.");
               } catch (e) {
-                setSaved(e instanceof Error ? e.message : "Couldn't save it.");
+                setSaved(errorMessage(e, "Couldn't save it."));
               }
             }}
             className={`${btnSmallPrimary} disabled:opacity-60`}
@@ -806,10 +807,9 @@ export function MoreButton({ onClick, label }: { onClick: (e: React.MouseEvent) 
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
-/** Convex errors arrive wrapped ("[Request ID …] Server Error Uncaught Error: …") — just the message. */
+/** The sentence to show for a failed call (see `errorMessage`). */
 export function errorText(e: unknown, fallback: string) {
-  if (!(e instanceof Error)) return fallback;
-  return e.message.replace(/^[\s\S]*Uncaught Error: /, "").split("\n")[0] || fallback;
+  return errorMessage(e, fallback);
 }
 
 /** Emails a student their invite: their address, an optional note from you, Send. */

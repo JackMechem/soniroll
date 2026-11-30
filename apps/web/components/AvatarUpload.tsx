@@ -6,6 +6,7 @@ import { api } from "@jam-practice/convex/_generated/api";
 import LoadingSpinner from "@/components/LoadingSpinner";
 import UserAvatar from "@/components/UserAvatar";
 import { TrashIcon } from "@/components/tools";
+import { errorMessage } from "@jam-practice/core/errorMessage";
 
 const AVATAR_SIZE = 400;
 const JPEG_QUALITY = 0.85;
@@ -80,7 +81,7 @@ export default function AvatarUpload({ avatarUrl }: { avatarUrl: string | null }
       const { storageId } = await res.json();
       await setAvatar({ storageId });
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Couldn't upload that picture.");
+      setError(errorMessage(err, "Couldn't upload that picture."));
     } finally {
       setUploading(false);
     }

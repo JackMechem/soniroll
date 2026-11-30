@@ -5,6 +5,7 @@ import { useMutation, useQuery } from "convex/react";
 import { useConvexAuth } from "@convex-dev/auth/react";
 import { api } from "@jam-practice/convex/_generated/api";
 import { normalizeUsername, usernameError } from "@/lib/username";
+import { errorMessage } from "@jam-practice/core/errorMessage";
 
 /**
  * Usernames are required for every account, but Convex Auth's own sign-up (and Google sign-in,
@@ -53,7 +54,7 @@ export default function UsernamePrompt() {
     try {
       await claimUsername({ username: normalized });
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Couldn't save that username.");
+      setError(errorMessage(err, "Couldn't save that username."));
     } finally {
       setSubmitting(false);
     }

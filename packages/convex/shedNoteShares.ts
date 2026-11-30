@@ -1,4 +1,4 @@
-import { v } from "convex/values";
+import { ConvexError, v } from "convex/values";
 import { getAuthUserId } from "@convex-dev/auth/server";
 import type { Doc, Id } from "./_generated/dataModel";
 import { mutation, query, type MutationCtx, type QueryCtx } from "./_generated/server";
@@ -16,13 +16,13 @@ import { linkedThrough, noteAccess, reachableNotes } from "./shedNotes";
 
 async function me(ctx: QueryCtx | MutationCtx) {
   const userId = await getAuthUserId(ctx);
-  if (!userId) throw new Error("Sign in to share notes.");
+  if (!userId) throw new ConvexError("Sign in to share notes.");
   return userId;
 }
 
 async function myNote(ctx: QueryCtx | MutationCtx, userId: Id<"users">, id: Id<"shedNotes">) {
   const note = await ctx.db.get(id);
-  if (!note || note.userId !== userId) throw new Error("Only the note's owner can do that.");
+  if (!note || note.userId !== userId) throw new ConvexError("Only the note's owner can do that.");
   return note;
 }
 
@@ -109,10 +109,10 @@ export const shareWith = mutation({
           .withIndex("by_username", (q) => q.eq("username", username))
           .first()
       : null;
-    if (!profile) throw new Error(`No one has the username "${args.username.trim()}".`);
-    if (profile.userId === userId) throw new Error("That's you — it's already yours.");
+    if (!profile) throw new ConvexError(`No one has the username "${args.username.trim()}".`);
+    if (profile.userId === userId) throw new ConvexError("That's you — it's already yours.");
     const shares = await sharesOfNote(ctx, args.noteId);
-    if (shares.length >= 50) throw new Error("A note can be shared with up to 50 people.");
+    if (shares.length >= 50) throw new ConvexError("A note can be shared with up to 50 people.");
     const existing = shares.find((s) => s.userId === profile.userId);
     if (existing) await ctx.db.patch(existing._id, { role: args.role });
     else await ctx.db.insert("shedNoteShares", { noteId: args.noteId, ownerId: userId, userId: profile.userId, role: args.role, createdAt: Date.now() });

@@ -1,4 +1,4 @@
-import { v } from "convex/values";
+import { ConvexError, v } from "convex/values";
 import { getAuthUserId } from "@convex-dev/auth/server";
 import { internalMutation, mutation, query, MutationCtx, QueryCtx } from "./_generated/server";
 import { internal } from "./_generated/api";
@@ -140,7 +140,7 @@ export const importSongs = mutation({
   },
   handler: async (ctx, { playlistName, songs, replaceExisting }) => {
     const userId = await getAuthUserId(ctx);
-    if (!userId) throw new Error("Not signed in.");
+    if (!userId) throw new ConvexError("Not signed in.");
 
     const existingSongs = await ctx.db
       .query("chordChartSongs")
@@ -232,7 +232,7 @@ export const deleteSong = mutation({
   args: { songId: v.id("chordChartSongs") },
   handler: async (ctx, { songId }) => {
     const userId = await getAuthUserId(ctx);
-    if (!userId) throw new Error("Not signed in.");
+    if (!userId) throw new ConvexError("Not signed in.");
     const song = await ctx.db.get(songId);
     if (!song || song.userId !== userId) return;
     await deleteSongAndBars(ctx, songId);
@@ -244,9 +244,9 @@ export const updateSong = mutation({
   args: { songId: v.id("chordChartSongs"), song: v.object({ ...songMetaValidator, bars: v.any() }) },
   handler: async (ctx, { songId, song }) => {
     const userId = await getAuthUserId(ctx);
-    if (!userId) throw new Error("Not signed in.");
+    if (!userId) throw new ConvexError("Not signed in.");
     const existing = await ctx.db.get(songId);
-    if (!existing || existing.userId !== userId) throw new Error("That chart isn't in your library.");
+    if (!existing || existing.userId !== userId) throw new ConvexError("That chart isn't in your library.");
     const { bars, ...meta } = song;
     await ctx.db.patch(songId, meta);
     const barsRow = await ctx.db
@@ -264,7 +264,7 @@ export const createPlaylist = mutation({
   args: { name: v.string() },
   handler: async (ctx, { name }) => {
     const userId = await getAuthUserId(ctx);
-    if (!userId) throw new Error("Not signed in.");
+    if (!userId) throw new ConvexError("Not signed in.");
     return findOrCreatePlaylist(ctx, userId, name);
   },
 });
@@ -275,7 +275,7 @@ export const addToPlaylist = mutation({
   args: { songId: v.id("chordChartSongs"), playlistName: v.string() },
   handler: async (ctx, { songId, playlistName }) => {
     const userId = await getAuthUserId(ctx);
-    if (!userId) throw new Error("Not signed in.");
+    if (!userId) throw new ConvexError("Not signed in.");
     const song = await ctx.db.get(songId);
     if (!song || song.userId !== userId) return;
     const target = await findOrCreatePlaylist(ctx, userId, playlistName);
@@ -288,7 +288,7 @@ export const removeFromPlaylist = mutation({
   args: { songId: v.id("chordChartSongs"), playlistId: v.id("chordChartPlaylists") },
   handler: async (ctx, { songId, playlistId }) => {
     const userId = await getAuthUserId(ctx);
-    if (!userId) throw new Error("Not signed in.");
+    if (!userId) throw new ConvexError("Not signed in.");
     const song = await ctx.db.get(songId);
     if (!song || song.userId !== userId) return;
     await removeFromPlaylistRow(ctx, song, playlistId);
@@ -300,7 +300,7 @@ export const moveSong = mutation({
   args: { songId: v.id("chordChartSongs"), playlistName: v.string() },
   handler: async (ctx, { songId, playlistName }) => {
     const userId = await getAuthUserId(ctx);
-    if (!userId) throw new Error("Not signed in.");
+    if (!userId) throw new ConvexError("Not signed in.");
     const song = await ctx.db.get(songId);
     if (!song || song.userId !== userId) return;
     const target = await findOrCreatePlaylist(ctx, userId, playlistName);
@@ -324,7 +324,7 @@ export const deletePlaylist = mutation({
   args: { playlistId: v.id("chordChartPlaylists"), deleteCharts: v.optional(v.boolean()) },
   handler: async (ctx, { playlistId, deleteCharts }) => {
     const userId = await getAuthUserId(ctx);
-    if (!userId) throw new Error("Not signed in.");
+    if (!userId) throw new ConvexError("Not signed in.");
     const playlist = await ctx.db.get(playlistId);
     if (!playlist || playlist.userId !== userId) return;
     await ctx.db.patch(playlistId, { deleting: true });
@@ -376,7 +376,7 @@ export const clearAll = mutation({
   args: {},
   handler: async (ctx) => {
     const userId = await getAuthUserId(ctx);
-    if (!userId) throw new Error("Not signed in.");
+    if (!userId) throw new ConvexError("Not signed in.");
     const playlists = await ctx.db
       .query("chordChartPlaylists")
       .withIndex("by_user", (q) => q.eq("userId", userId))

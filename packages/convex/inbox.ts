@@ -1,4 +1,4 @@
-import { v } from "convex/values";
+import { ConvexError, v } from "convex/values";
 import { api, internal } from "./_generated/api";
 import type { Id } from "./_generated/dataModel";
 import { action, httpAction, internalAction, type ActionCtx } from "./_generated/server";
@@ -40,12 +40,12 @@ async function callHub<T>(body: unknown): Promise<T> {
     body: JSON.stringify(body),
   });
   const text = await res.text();
-  if (!res.ok) throw new Error(text || `The shared inbox didn't answer (${res.status}).`);
+  if (!res.ok) throw new ConvexError(text || `The shared inbox didn't answer (${res.status}).`);
   return JSON.parse(text) as T;
 }
 
 async function mustAdmin(ctx: ActionCtx) {
-  if (!(await ctx.runQuery(api.admin.amIAdmin, {}))) throw new Error("Not allowed.");
+  if (!(await ctx.runQuery(api.admin.amIAdmin, {}))) throw new ConvexError("Not allowed.");
 }
 
 export type Row = InboxRow & { where: "shared" | "here" };
@@ -97,10 +97,10 @@ export const moveToShared = action({
   args: { id: v.string() },
   handler: async (ctx, { id }): Promise<void> => {
     await mustAdmin(ctx);
-    if (!hubUrl()) throw new Error("This deployment doesn't share its inbox.");
+    if (!hubUrl()) throw new ConvexError("This deployment doesn't share its inbox.");
     await ctx.runAction(internal.inbox.forward, { id: id as Id<"feedback">, attempt: 5 });
     const after = await ctx.runQuery(internal.inboxForward.forwardSource, { id: id as Id<"feedback"> });
-    if (after && !after.forwarded) throw new Error("Couldn't reach the shared inbox — try again in a bit.");
+    if (after && !after.forwarded) throw new ConvexError("Couldn't reach the shared inbox — try again in a bit.");
   },
 });
 
@@ -116,11 +116,11 @@ const DEVICE = (ua: string | null) => {
 /** Makes the GitHub issue for a feedback (on the deployment that holds it). */
 async function createIssueHere(ctx: ActionCtx, id: string, includeScreenshot: boolean): Promise<Issue> {
   const token = process.env.GITHUB_TOKEN;
-  if (!token) throw new Error("Set GITHUB_TOKEN in this deployment's Convex environment to make issues.");
+  if (!token) throw new ConvexError("Set GITHUB_TOKEN in this deployment's Convex environment to make issues.");
   const src: IssueSource | null = await ctx.runQuery(internal.inboxCore.issueSource, { id });
-  if (!src) throw new Error("That feedback is gone.");
+  if (!src) throw new ConvexError("That feedback is gone.");
   if (src.issue) return src.issue;
-  if (src.kind !== "bug" && src.kind !== "feature") throw new Error("Only bugs and ideas get GitHub issues.");
+  if (src.kind !== "bug" && src.kind !== "feature") throw new ConvexError("Only bugs and ideas get GitHub issues.");
   const firstLine = src.message.split("\n")[0].trim();
   const title = firstLine.length > 80 ? `${firstLine.slice(0, 77).trimEnd()}…` : firstLine || (src.kind === "bug" ? "Bug report" : "Idea");
   const site = process.env.SITE_URL?.replace(/\/+$/, "") || "https://www.soniroll.com";
@@ -146,7 +146,7 @@ async function createIssueHere(ctx: ActionCtx, id: string, includeScreenshot: bo
   });
   if (!res.ok) {
     const detail = ((await res.json().catch(() => null)) as { message?: string } | null)?.message;
-    throw new Error(`GitHub didn't make the issue (${res.status}${detail ? `: ${detail}` : ""}). Check the token can write issues on ${REPO}.`);
+    throw new ConvexError(`GitHub didn't make the issue (${res.status}${detail ? `: ${detail}` : ""}). Check the token can write issues on ${REPO}.`);
   }
   const made = (await res.json()) as { number: number; html_url: string; title: string; state: string };
   const issue = { number: made.number, url: made.html_url, title: made.title, state: made.state };

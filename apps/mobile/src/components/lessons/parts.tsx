@@ -12,6 +12,7 @@ import { Button, SignInGateScreen } from '@/components/ui';
 import { UserAvatar } from '@/components/UserAvatar';
 import { useAppTheme, withAlpha } from '@/theme/ThemeProvider';
 import { useGradeColors } from '@/components/tool/ear';
+import { errorMessage } from '@jam-practice/core/errorMessage';
 
 /**
  * Pieces of the Lessons screens on the phone (the website's `components/lessons/parts.tsx`): the
@@ -58,10 +59,9 @@ export async function shareLink(title: string, url: string) {
   }
 }
 
-/** Convex errors arrive wrapped ("[Request ID …] Server Error Uncaught Error: …") — just the message. */
+/** The sentence to show for a failed call (see `errorMessage`). */
 export function errorText(e: unknown, fallback: string) {
-  if (!(e instanceof Error)) return fallback;
-  return e.message.replace(/^[\s\S]*Uncaught Error: /, '').split('\n')[0] || fallback;
+  return errorMessage(e, fallback);
 }
 
 /** This phone's time zone. */

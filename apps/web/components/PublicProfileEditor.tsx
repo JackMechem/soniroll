@@ -14,6 +14,7 @@ import { COMMON_INSTRUMENTS } from "@/lib/profileInstruments";
 import { normalizeUsername, usernameError } from "@/lib/username";
 import { useSyncedTunes } from "@/lib/useSyncedTunes";
 import { useTunesToLearn } from "@/lib/useTunesToLearn";
+import { errorMessage } from "@jam-practice/core/errorMessage";
 
 /** The Public Profile tab of `/account` — username, picture, instruments played, and the public/
     private toggle. There's no tune picker here: a public profile always shows *every* tune from
@@ -98,7 +99,7 @@ export default function PublicProfileEditor() {
       });
       setSaved(true);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Couldn't save your profile.");
+      setError(errorMessage(err, "Couldn't save your profile."));
     } finally {
       setSaving(false);
     }

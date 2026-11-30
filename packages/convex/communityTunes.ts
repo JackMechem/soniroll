@@ -1,4 +1,4 @@
-import { v } from "convex/values";
+import { ConvexError, v } from "convex/values";
 import { communityHidden, siteFlags } from "./lib/site";
 import { isStaff } from "./lib/roles";
 import { getAuthUserId } from "@convex-dev/auth/server";
@@ -123,10 +123,10 @@ export const create = mutation({
   },
   handler: async (ctx, { title, description, tunes, unlisted, kind, setlistId, routineId, payload }) => {
     const userId = await getAuthUserId(ctx);
-    if (!userId) throw new Error("Not signed in.");
+    if (!userId) throw new ConvexError("Not signed in.");
     const flags = await siteFlags(ctx);
-    if (flags.communityOff) throw new Error("Community is down for maintenance right now.");
-    if (flags.postingPaused) throw new Error("New posts are paused right now. Try again a bit later.");
+    if (flags.communityOff) throw new ConvexError("Community is down for maintenance right now.");
+    if (flags.postingPaused) throw new ConvexError("New posts are paused right now. Try again a bit later.");
     const dayAgo = Date.now() - 86_400_000;
     const recent = (
       await ctx.db
@@ -135,20 +135,20 @@ export const create = mutation({
         .collect()
     ).filter((p) => p.createdAt > dayAgo).length;
     if (recent >= MAX_POSTS_PER_DAY && !(await isStaff(ctx)))
-      throw new Error(`You can post up to ${MAX_POSTS_PER_DAY} times a day. Try again tomorrow.`);
+      throw new ConvexError(`You can post up to ${MAX_POSTS_PER_DAY} times a day. Try again tomorrow.`);
     const profile = await authorProfile(ctx, userId);
     if (!profile?.isPublic) {
-      throw new Error(
+      throw new ConvexError(
         "Make your profile public (Account → Public Profile) before posting to Community.",
       );
     }
     const trimmedTitle = title.trim();
-    if (!trimmedTitle) throw new Error("Give this post a title.");
+    if (!trimmedTitle) throw new ConvexError("Give this post a title.");
     const cleanPayload = kind === "routine" || kind === "milestone" ? payloadOf(kind, payload) : null;
-    if ((kind === "routine" || kind === "milestone") && !cleanPayload) throw new Error("That post couldn't be read.");
-    if (!cleanPayload && tunes.length === 0) throw new Error("Pick at least one tune to post.");
+    if ((kind === "routine" || kind === "milestone") && !cleanPayload) throw new ConvexError("That post couldn't be read.");
+    if (!cleanPayload && tunes.length === 0) throw new ConvexError("Pick at least one tune to post.");
     if (tunes.length > MAX_TUNES_PER_POST) {
-      throw new Error(
+      throw new ConvexError(
         `Posts are limited to ${MAX_TUNES_PER_POST} tunes — split a bigger list into more than one post.`,
       );
     }
@@ -182,9 +182,9 @@ export const remove = mutation({
   args: { id: v.id("communityTunes") },
   handler: async (ctx, { id }) => {
     const userId = await getAuthUserId(ctx);
-    if (!userId) throw new Error("Not signed in.");
+    if (!userId) throw new ConvexError("Not signed in.");
     const row = await ctx.db.get(id);
-    if (!row || row.userId !== userId) throw new Error("Post not found.");
+    if (!row || row.userId !== userId) throw new ConvexError("Post not found.");
     // Cascade-delete this post's own likes first — they're a separate table, so they'd otherwise
     // be left behind as orphans once the post row itself is gone (same reasoning `account.ts`'s
     // own `performDelete` already applies to every other per-row child table in this app).
@@ -210,10 +210,10 @@ export const toggleLike = mutation({
   args: { id: v.id("communityTunes") },
   handler: async (ctx, { id }) => {
     const userId = await getAuthUserId(ctx);
-    if (!userId) throw new Error("Sign in to like posts.");
-    if (await communityHidden(ctx)) throw new Error("Community is down for maintenance right now.");
+    if (!userId) throw new ConvexError("Sign in to like posts.");
+    if (await communityHidden(ctx)) throw new ConvexError("Community is down for maintenance right now.");
     const post = await ctx.db.get(id);
-    if (!post) throw new Error("Post not found.");
+    if (!post) throw new ConvexError("Post not found.");
     const existing = await ctx.db
       .query("communityTuneLikes")
       .withIndex("by_user_post", (q) => q.eq("userId", userId).eq("postId", id))

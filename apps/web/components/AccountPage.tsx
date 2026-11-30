@@ -46,6 +46,7 @@ import {
   UsersIcon,
 } from "@/components/tools";
 import { StoragePlans } from "@/components/plans/PlansPage";
+import { ConvexError } from "convex/values";
 
 /** `wide` widens the page to fit the Profile/Security/Danger zone sidebar layout (the signed-in
     view below); the loading and not-signed-in states are narrower, since neither has anything to
@@ -83,7 +84,9 @@ type AccountView =
     looking Convex/Auth.js error, so anything that doesn't look like a short, deliberate message
     gets replaced with a plain one instead of leaking implementation detail. */
 function friendlyError(err: unknown, fallback: string): string {
-  return err instanceof Error && err.message && err.message.length < 150 ? err.message : fallback;
+  // Only our own messages (ConvexError); anything else (e.g. Convex Auth's) gets the plain one.
+  const data = err instanceof ConvexError ? err.data : undefined;
+  return typeof data === "string" && data && data.length < 150 ? data : fallback;
 }
 
 /** Change password (accounts that already have one) or set one for the first time (a Google-only

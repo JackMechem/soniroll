@@ -1,4 +1,4 @@
-import { v } from "convex/values";
+import { ConvexError, v } from "convex/values";
 import { getAuthUserId } from "@convex-dev/auth/server";
 import { action, internalMutation, internalQuery, mutation, query, type QueryCtx } from "./_generated/server";
 import { internal } from "./_generated/api";
@@ -29,13 +29,13 @@ async function me(ctx: QueryCtx) {
 
 async function mustAdmin(ctx: QueryCtx) {
   const m = await me(ctx);
-  if (!m) throw new Error("Not allowed.");
+  if (!m) throw new ConvexError("Not allowed.");
   return m;
 }
 
 async function mustOwner(ctx: QueryCtx) {
   const m = await me(ctx);
-  if (m?.role !== "owner") throw new Error("Only the owner can do that.");
+  if (m?.role !== "owner") throw new ConvexError("Only the owner can do that.");
   return m;
 }
 
@@ -154,7 +154,7 @@ export const removePost = mutation({
     // Your own posts are fine to remove; someone else's follow the same rule as their account.
     if (row.userId !== actor.id) {
       const problem = await cannotModerate(ctx, actor, row.userId);
-      if (problem) throw new Error(problem);
+      if (problem) throw new ConvexError(problem);
     }
     for (const like of await ctx.db
       .query("communityTuneLikes")
@@ -211,7 +211,7 @@ export const setProfilePublic = mutation({
   handler: async (ctx, { userId, isPublic }) => {
     const actor = await mustAdmin(ctx);
     const problem = await cannotModerate(ctx, actor, userId);
-    if (problem) throw new Error(problem);
+    if (problem) throw new ConvexError(problem);
     const profile = await ctx.db
       .query("profiles")
       .withIndex("by_user", (q) => q.eq("userId", userId))
@@ -236,7 +236,7 @@ export const deleteUser = action({
   args: { userId: v.id("users") },
   handler: async (ctx, { userId }) => {
     const problem = await ctx.runQuery(internal.admin.checkCanDelete, { userId });
-    if (problem) throw new Error(problem);
+    if (problem) throw new ConvexError(problem);
     await ctx.runMutation(internal.account.performDelete, { userId });
   },
 });
@@ -248,7 +248,7 @@ export const grantAdmin = mutation({
   args: { userId: v.id("users") },
   handler: async (ctx, { userId }) => {
     const owner = await mustOwner(ctx);
-    if (!(await ctx.db.get(userId))) throw new Error("That account doesn't exist.");
+    if (!(await ctx.db.get(userId))) throw new ConvexError("That account doesn't exist.");
     if (await roleOf(ctx, userId)) return;
     await ctx.db.insert("admins", { userId, grantedBy: owner.id, grantedAt: Date.now() });
   },
@@ -336,7 +336,7 @@ export const signEveryoneOut = action({
   args: {},
   handler: async (ctx): Promise<number> => {
     const ownerId = await ctx.runQuery(internal.admin.ownerIdForAction, {});
-    if (!ownerId) throw new Error("Only the owner can do that.");
+    if (!ownerId) throw new ConvexError("Only the owner can do that.");
     let total = 0;
     for (;;) {
       const n: number = await ctx.runMutation(internal.admin.deleteSessionsBatch, { keep: ownerId });
@@ -436,11 +436,11 @@ export const giftPlan = mutation({
   args: { userId: v.id("users"), storageGb: v.number(), months: v.number(), note: v.optional(v.string()) },
   handler: async (ctx, { userId, storageGb, months, note }) => {
     const actor = await mustOwner(ctx);
-    if (!(await ctx.db.get(userId))) throw new Error("That account doesn't exist.");
+    if (!(await ctx.db.get(userId))) throw new ConvexError("That account doesn't exist.");
     const gb = Math.round(storageGb * 10) / 10;
     const n = Math.round(months);
-    if (!(gb > 0 && gb <= 1000)) throw new Error("Pick a size between 0.1 and 1000 GB.");
-    if (!(n >= 1 && n <= 36)) throw new Error("Pick between 1 and 36 months.");
+    if (!(gb > 0 && gb <= 1000)) throw new ConvexError("Pick a size between 0.1 and 1000 GB.");
+    if (!(n >= 1 && n <= 36)) throw new ConvexError("Pick between 1 and 36 months.");
     const now = Date.now();
     for (const g of await ctx.db.query("planGifts").withIndex("by_user", (q) => q.eq("userId", userId)).collect()) {
       if (!g.ended && g.endsAt > now) await ctx.db.patch(g._id, { ended: true, endsAt: now });
@@ -465,9 +465,9 @@ export const extendGift = mutation({
   handler: async (ctx, { giftId, months }) => {
     await mustOwner(ctx);
     const g = await ctx.db.get(giftId);
-    if (!g || g.ended || g.endsAt <= Date.now()) throw new Error("That gift has already ended. Give a new one.");
+    if (!g || g.ended || g.endsAt <= Date.now()) throw new ConvexError("That gift has already ended. Give a new one.");
     const n = Math.round(months);
-    if (!(n >= 1 && n <= 36)) throw new Error("Pick between 1 and 36 months.");
+    if (!(n >= 1 && n <= 36)) throw new ConvexError("Pick between 1 and 36 months.");
     const endsAt = addMonths(g.endsAt, n);
     await ctx.db.patch(giftId, { endsAt });
     await ctx.scheduler.runAt(endsAt, internal.admin.expireGift, { giftId });

@@ -42,6 +42,7 @@ import { TUNE_LIST_IDS, useTuneLists, type TuneListId } from '@/lib/useTuneList'
 import { useAppTheme } from '@/theme/ThemeProvider';
 import { prettyKeyName } from '@/lib/keyNames';
 import { withAccidentals } from '@/components/Accidentals';
+import { errorMessage } from '@jam-practice/core/errorMessage';
 
 /**
  * One setlist: its tunes in order (numbered), each opening its tune page, with ⋮ per tune to move
@@ -144,7 +145,7 @@ function SetlistScreen() {
       const shareId = await share(setlist, tunes);
       if (shareId !== setlist.shareId) patch(setlist.id, { shareId });
     } catch (e) {
-      setMessage(e instanceof Error ? e.message : "Couldn't share that.");
+      setMessage(errorMessage(e, "Couldn't share that."));
     } finally {
       setBusy(false);
     }

@@ -1,4 +1,4 @@
-import { v } from "convex/values";
+import { ConvexError, v } from "convex/values";
 import { internalMutation } from "./_generated/server";
 
 /**
@@ -22,7 +22,7 @@ export const take = internalMutation({
       .withIndex("by_user_at", (q) => q.eq("userId", userId).gt("at", now - DAY))
       .collect();
     if (recent.length >= PER_DAY || recent.filter((r) => r.at > now - HOUR).length >= PER_HOUR) {
-      throw new Error("You've sent a lot of emails today. Copy the link and send it yourself, or try again later.");
+      throw new ConvexError("You've sent a lot of emails today. Copy the link and send it yourself, or try again later.");
     }
     await ctx.db.insert("sentEmails", { userId, at: now });
     // Older rows aren't needed any more.

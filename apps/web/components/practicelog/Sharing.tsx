@@ -14,6 +14,7 @@ import { type PracticeLogData, type ProgressCardKind, type ProgressCardRange, ty
 import { shareLink } from "@/lib/shareLink";
 import { SIGN_IN_PATH } from "@/lib/landing";
 import { siteOrigin } from "@/lib/siteOrigin";
+import { errorMessage } from "@jam-practice/core/errorMessage";
 
 function useEscape(onClose: () => void) {
   useEffect(() => {
@@ -158,7 +159,7 @@ export function ProgressShareDialog({
       const id = await create({ title: head.title, description: caption.trim(), tunes: [], kind: "milestone", payload: card });
       setPosted(id);
     } catch (e) {
-      setNote(e instanceof Error ? e.message.replace(/^.*Uncaught Error: /, "").split("\n")[0] : "Couldn't post.");
+      setNote(errorMessage(e, "Couldn't post."));
     } finally {
       setBusy(null);
     }
@@ -251,7 +252,7 @@ export function RoutineShareDialog({ routine, onClose }: { routine: Routine; onC
       const result = await shareLink(routine.name || "Routine", `${siteOrigin()}/routine/${id}`);
       if (result === "copied") setNote("Link copied.");
     } catch (e) {
-      setNote(e instanceof Error ? e.message.split("\n")[0] : "Couldn't make a link.");
+      setNote(errorMessage(e, "Couldn't make a link."));
     } finally {
       setBusy(null);
     }
@@ -270,7 +271,7 @@ export function RoutineShareDialog({ routine, onClose }: { routine: Routine; onC
         payload: toPublicRoutine(routine),
       });
     } catch (e) {
-      setNote(e instanceof Error ? e.message.replace(/^.*Uncaught Error: /, "").split("\n")[0] : "Couldn't post.");
+      setNote(errorMessage(e, "Couldn't post."));
     } finally {
       setBusy(null);
     }

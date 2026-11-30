@@ -7,6 +7,7 @@ import { CloseIcon, MaximizeIcon, MinimizeIcon, PauseIcon, PlayIcon } from "@/co
 import { type LoadedAudio, type Peaks, TimelinePlayer, loadAudio } from "@/lib/recordingPlayback";
 import { type Recording, type RecordingMix, DEFAULT_MIX, recordingsApi } from "@/lib/recordings";
 import { getServerThemeState, getThemeState, subscribeTheme } from "@/lib/theme";
+import { errorMessage } from "@jam-practice/core/errorMessage";
 
 const SONG_COLOR = "#6366f1";
 const TAKE_COLOR = "#ef4444";
@@ -299,7 +300,7 @@ export default function MixPlayer({
         setAudio({ song, take });
         setView({ start: Math.min(0, -mix.offsetSec) - 0.5, span: Math.max(4, Math.max(take.buffer.duration, song.buffer.duration - mix.offsetSec) - Math.min(0, -mix.offsetSec) + 1) });
       })
-      .catch((e: unknown) => !cancelled && setError(e instanceof Error ? e.message : "Couldn't load the audio."));
+      .catch((e: unknown) => !cancelled && setError(errorMessage(e, "Couldn't load the audio.")));
     return () => {
       cancelled = true;
     };

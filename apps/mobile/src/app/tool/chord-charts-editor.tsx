@@ -19,6 +19,7 @@ import { withScreenLoader } from '@/components/ScreenLoader';
 import { TextInput } from '@/components/ThemedTextInput';
 import { prettyKeyName } from '@/lib/keyNames';
 import { withAccidentals } from '@/components/Accidentals';
+import { errorMessage } from '@jam-practice/core/errorMessage';
 
 const STARTING_BARS = 8;
 const BARS_PER_ROW = 4;
@@ -262,7 +263,7 @@ function ChordChartEditorScreen() {
       else if (newId) linkToTunes([{ id: newId, title: toSave.title, timeSignature: toSave.timeSignature }]);
       router.back();
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Couldn't save that chord chart.");
+      setError(errorMessage(e, "Couldn't save that chord chart."));
     } finally {
       setSaving(false);
     }

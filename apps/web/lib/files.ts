@@ -6,6 +6,7 @@ import { siteOrigin } from "@/lib/siteOrigin";
 import type { DeviceRef } from "@/lib/deviceFiles";
 import { type AccountStorage, type Placed, placeBlob, savesOnline, unplace } from "@/lib/storagePlan";
 import { MAX_FILE_BYTES, type StoredKind } from "@jam-practice/core/files";
+import { errorMessage } from "@jam-practice/core/errorMessage";
 
 /**
  * Files people upload to their account (`packages/convex/files.ts`): on their own, or attached to
@@ -136,7 +137,6 @@ export async function saveFile(
 
 /** Turns a Convex error into the sentence inside it. */
 export function errorText(e: unknown, fallback: string): string {
-  if (!(e instanceof Error)) return fallback;
-  const m = /Uncaught Error: (.+?)(?:\n|$)/.exec(e.message);
-  return m ? m[1] : e.message.length < 160 ? e.message : fallback;
+  const text = errorMessage(e, fallback);
+  return text.length < 200 ? text : fallback;
 }

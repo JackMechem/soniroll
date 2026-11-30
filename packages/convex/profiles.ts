@@ -1,4 +1,4 @@
-import { v } from "convex/values";
+import { ConvexError, v } from "convex/values";
 import { assertUploadsOpen, communityHidden } from "./lib/site";
 import { assertFits, assertHasRoom } from "./lib/storage";
 import { getAuthUserId } from "@convex-dev/auth/server";
@@ -69,17 +69,17 @@ export const upsertProfile = mutation({
   },
   handler: async (ctx, { username, instruments, isPublic, showPracticeStats }) => {
     const userId = await getAuthUserId(ctx);
-    if (!userId) throw new Error("Not signed in");
+    if (!userId) throw new ConvexError("Not signed in");
     const normalized = normalizeUsername(username);
     const error = usernameError(normalized);
-    if (error) throw new Error(error);
+    if (error) throw new ConvexError(error);
 
     const existingByUsername = await ctx.db
       .query("profiles")
       .withIndex("by_username", (q) => q.eq("username", normalized))
       .unique();
     if (existingByUsername && existingByUsername.userId !== userId) {
-      throw new Error("That username is already taken.");
+      throw new ConvexError("That username is already taken.");
     }
 
     const mine = await ctx.db
@@ -115,17 +115,17 @@ export const claimUsername = mutation({
   args: { username: v.string() },
   handler: async (ctx, { username }) => {
     const userId = await getAuthUserId(ctx);
-    if (!userId) throw new Error("Not signed in");
+    if (!userId) throw new ConvexError("Not signed in");
     const normalized = normalizeUsername(username);
     const error = usernameError(normalized);
-    if (error) throw new Error(error);
+    if (error) throw new ConvexError(error);
 
     const existingByUsername = await ctx.db
       .query("profiles")
       .withIndex("by_username", (q) => q.eq("username", normalized))
       .unique();
     if (existingByUsername && existingByUsername.userId !== userId) {
-      throw new Error("That username is already taken.");
+      throw new ConvexError("That username is already taken.");
     }
 
     const mine = await ctx.db
@@ -154,7 +154,7 @@ async function checkProfileImage(ctx: MutationCtx, userId: Id<"users">, storageI
   const meta = await ctx.db.system.get(storageId);
   if (meta && (meta.size > MAX_PROFILE_IMAGE_BYTES || !meta.contentType?.startsWith("image/"))) {
     await ctx.storage.delete(storageId);
-    throw new Error("Use an image of up to 10 MB.");
+    throw new ConvexError("Use an image of up to 10 MB.");
   }
   const old = replacing ? await ctx.db.system.get(replacing) : null;
   await assertFits(ctx, userId, storageId, old?.size ?? 0);
@@ -168,7 +168,7 @@ export const generateAvatarUploadUrl = mutation({
   handler: async (ctx) => {
     await assertUploadsOpen(ctx);
     const userId = await getAuthUserId(ctx);
-    if (!userId) throw new Error("Not signed in");
+    if (!userId) throw new ConvexError("Not signed in");
     await assertHasRoom(ctx, userId);
     return await ctx.storage.generateUploadUrl();
   },
@@ -183,7 +183,7 @@ export const setAvatar = mutation({
   args: { storageId: v.id("_storage") },
   handler: async (ctx, { storageId }) => {
     const userId = await getAuthUserId(ctx);
-    if (!userId) throw new Error("Not signed in");
+    if (!userId) throw new ConvexError("Not signed in");
     const mine = await ctx.db
       .query("profiles")
       .withIndex("by_user", (q) => q.eq("userId", userId))
@@ -221,7 +221,7 @@ export const setBannerPreset = mutation({
   args: { preset: v.string() },
   handler: async (ctx, { preset }) => {
     const userId = await getAuthUserId(ctx);
-    if (!userId) throw new Error("Not signed in");
+    if (!userId) throw new ConvexError("Not signed in");
     const mine = await ctx.db
       .query("profiles")
       .withIndex("by_user", (q) => q.eq("userId", userId))
@@ -239,7 +239,7 @@ export const setBannerImage = mutation({
   args: { storageId: v.id("_storage") },
   handler: async (ctx, { storageId }) => {
     const userId = await getAuthUserId(ctx);
-    if (!userId) throw new Error("Not signed in");
+    if (!userId) throw new ConvexError("Not signed in");
     const mine = await ctx.db
       .query("profiles")
       .withIndex("by_user", (q) => q.eq("userId", userId))
@@ -255,7 +255,7 @@ export const removeAvatar = mutation({
   args: {},
   handler: async (ctx) => {
     const userId = await getAuthUserId(ctx);
-    if (!userId) throw new Error("Not signed in");
+    if (!userId) throw new ConvexError("Not signed in");
     const mine = await ctx.db
       .query("profiles")
       .withIndex("by_user", (q) => q.eq("userId", userId))

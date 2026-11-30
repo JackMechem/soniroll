@@ -1,3 +1,4 @@
+import { ConvexError } from "convex/values";
 import type { Id } from "../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../_generated/server";
 import { accountPlan } from "../billing";
@@ -65,7 +66,7 @@ export async function quotaFor(ctx: QueryCtx, userId: Id<"users">): Promise<numb
 export async function assertPlanForOnline(ctx: MutationCtx, userId: Id<"users">, storageId?: Id<"_storage">) {
   if ((await planFor(ctx, userId)).hasPlan) return;
   if (storageId) await ctx.storage.delete(storageId);
-  throw new Error("Keeping files online needs a storage plan. Without one they're kept on this device — every feature still works.");
+  throw new ConvexError("Keeping files online needs a storage plan. Without one they're kept on this device — every feature still works.");
 }
 
 /** "50 MB", "5 GB". */
@@ -327,7 +328,7 @@ export async function bytesUsed(ctx: QueryCtx, userId: Id<"users">) {
 export async function assertHasRoom(ctx: QueryCtx, userId: Id<"users">) {
   const quota = await quotaFor(ctx, userId);
   if ((await bytesUsed(ctx, userId)) >= quota) {
-    throw new Error(`Your online storage is full (${sizeLabel(quota)}). Delete something on the Files page, or move files to this device, to make room.`);
+    throw new ConvexError(`Your online storage is full (${sizeLabel(quota)}). Delete something on the Files page, or move files to this device, to make room.`);
   }
 }
 
@@ -335,16 +336,16 @@ export async function assertHasRoom(ctx: QueryCtx, userId: Id<"users">) {
     is how much is about to be freed (a tune's old song). Returns the stored file's size and type. */
 export async function assertFits(ctx: MutationCtx, userId: Id<"users">, storageId: Id<"_storage">, replacing = 0) {
   const meta = await ctx.db.system.get(storageId);
-  if (!meta) throw new Error("That upload didn't arrive — try again.");
+  if (!meta) throw new ConvexError("That upload didn't arrive — try again.");
   if (meta.size > MAX_FILE_BYTES) {
     await ctx.storage.delete(storageId);
-    throw new Error(`Files can be up to ${MAX_FILE_BYTES / MB} MB.`);
+    throw new ConvexError(`Files can be up to ${MAX_FILE_BYTES / MB} MB.`);
   }
   // The new file is in storage but not in any table yet, so it isn't counted in bytesUsed.
   const quota = await quotaFor(ctx, userId);
   if ((await bytesUsed(ctx, userId)) - replacing + meta.size > quota) {
     await ctx.storage.delete(storageId);
-    throw new Error(`There isn't room for that online — your account has ${sizeLabel(quota)} of online storage. Delete something on the Files page, or move files to this device, to make room.`);
+    throw new ConvexError(`There isn't room for that online — your account has ${sizeLabel(quota)} of online storage. Delete something on the Files page, or move files to this device, to make room.`);
   }
   return { size: meta.size, contentType: meta.contentType ?? null };
 }

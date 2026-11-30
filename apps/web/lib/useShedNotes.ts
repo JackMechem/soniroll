@@ -7,6 +7,7 @@ import { api } from "@jam-practice/convex/_generated/api";
 import type { Id } from "@jam-practice/convex/_generated/dataModel";
 import { DEFAULT_CONFIG, DEFAULT_CONFIG_TEXT, type ShedNotesConfig, parseConfig, setConfigValue } from "./shedNotesConfig";
 import { useSyncedSettings } from "./useSyncedSettings";
+import { errorMessage } from "@jam-practice/core/errorMessage";
 
 export type NoteMeta = {
   id: string;
@@ -119,6 +120,5 @@ export function useNote(id: string | null) {
 
 /** Pulls a friendly message out of a Convex error. */
 export function errorText(e: unknown): string {
-  const msg = e instanceof Error ? e.message : String(e);
-  return msg.replace(/^[\s\S]*?Uncaught Error:\s*/, "").split("\n")[0].trim() || "Something went wrong.";
+  return errorMessage(e);
 }

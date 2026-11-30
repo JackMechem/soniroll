@@ -20,6 +20,7 @@ import Mayday from "@/components/admin/Mayday";
 import ChangelogAdmin from "@/components/admin/ChangelogAdmin";
 import Analytics from "@/components/admin/Analytics";
 import UserStorageDialog from "@/components/admin/UserStorage";
+import { errorMessage } from "@jam-practice/core/errorMessage";
 
 type Tab = "overview" | "analytics" | "inbox" | "posts" | "users" | "changelog" | "mayday";
 const TABS: { id: Tab; label: string }[] = [
@@ -644,7 +645,7 @@ function IssuePicker({ onPick, onClose }: { onPick: (issue: GitHubIssue) => void
     let live = true;
     recentIssues().then(
       (list) => live && setIssues(list),
-      (e: Error) => live && setError(e.message),
+      (e: unknown) => live && setError(errorMessage(e)),
     );
     return () => {
       live = false;
@@ -663,7 +664,7 @@ function IssuePicker({ onPick, onClose }: { onPick: (issue: GitHubIssue) => void
       if (issue) onPick(issue);
       else setError("That isn't an issue in the repo.");
     } catch (e) {
-      setError((e as Error).message);
+      setError(errorMessage(e));
     }
   }
   return (
@@ -795,7 +796,7 @@ function WorkPicker({ linked, onPick, onClose }: { linked: Set<string>; onPick: 
     let live = true;
     Promise.all([repoBranches(), kind === "commits" ? recentCommits(branch) : recentPulls()]).then(
       ([branches, items]) => live && (setData({ branches, items }), setError(null)),
-      (e: Error) => live && setError(e.message),
+      (e: unknown) => live && setError(errorMessage(e)),
     );
     return () => {
       live = false;
@@ -963,7 +964,7 @@ function Confirm({
                 await action();
                 onClose();
               } catch (e) {
-                setError(e instanceof Error ? e.message.replace(/^[\s\S]*Uncaught Error: /, "").split("\n")[0] : "Something went wrong.");
+                setError(errorMessage(e, "Something went wrong."));
                 setBusy(false);
               }
             }}

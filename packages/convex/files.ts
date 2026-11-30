@@ -1,4 +1,4 @@
-import { v } from "convex/values";
+import { ConvexError, v } from "convex/values";
 import { getAuthUserId } from "@convex-dev/auth/server";
 import { internal } from "./_generated/api";
 import type { Doc, Id } from "./_generated/dataModel";
@@ -228,9 +228,9 @@ export const renameItem = mutation({
   args: { kind: kindArg, id: v.string(), name: v.string() },
   handler: async (ctx, { kind, id, name }) => {
     const userId = await getAuthUserId(ctx);
-    if (!userId || !(await ownedItem(ctx, userId, kind, id))) throw new Error("File not found.");
+    if (!userId || !(await ownedItem(ctx, userId, kind, id))) throw new ConvexError("File not found.");
     const clean = name.trim().slice(0, MAX_NAME);
-    if (!clean) throw new Error("Give it a name.");
+    if (!clean) throw new ConvexError("Give it a name.");
     const now = Date.now();
     if (kind === "file") await ctx.db.patch(id as Id<"files">, { name: clean, updatedAt: now });
     else if (kind === "recording") await ctx.db.patch(id as Id<"recordings">, { name: clean, updatedAt: now });
@@ -244,7 +244,7 @@ export const renameItem = mutation({
       const [subId, fileId] = id.split(":");
       const sub = (await ctx.db.get(subId as Id<"lessonSubmissions">))!;
       await ctx.db.patch(sub._id, { files: sub.files.map((f) => (f.fileId === fileId ? { ...f, name: clean } : f)), updatedAt: now });
-    } else throw new Error("Profile pictures can't be renamed.");
+    } else throw new ConvexError("Profile pictures can't be renamed.");
   },
 });
 
@@ -255,7 +255,7 @@ export const removeItem = mutation({
   args: { kind: kindArg, id: v.string() },
   handler: async (ctx, { kind, id }) => {
     const userId = await getAuthUserId(ctx);
-    if (!userId) throw new Error("Not signed in.");
+    if (!userId) throw new ConvexError("Not signed in.");
     const owned = await ownedItem(ctx, userId, kind, id);
     if (!owned) return;
     if (owned.storageId) await ctx.storage.delete(owned.storageId);
@@ -320,12 +320,12 @@ export const shareItem = mutation({
   args: { kind: kindArg, id: v.string() },
   handler: async (ctx, { kind, id }) => {
     const userId = await getAuthUserId(ctx);
-    if (!userId) throw new Error("Sign in to share a file.");
-    if (kind === "profile") throw new Error("Profile pictures show on your profile instead.");
+    if (!userId) throw new ConvexError("Sign in to share a file.");
+    if (kind === "profile") throw new ConvexError("Profile pictures show on your profile instead.");
     const owned = await ownedItem(ctx, userId, kind, id);
-    if (!owned) throw new Error("File not found.");
+    if (!owned) throw new ConvexError("File not found.");
     // The web app puts it online first (`moveOnline`); a link can't reach a device.
-    if (!owned.storageId) throw new Error("That file is only on your device. Put it online to share it.");
+    if (!owned.storageId) throw new ConvexError("That file is only on your device. Put it online to share it.");
     const existing = await ctx.db
       .query("sharedFiles")
       .withIndex("by_user_item", (q) => q.eq("userId", userId).eq("kind", kind).eq("itemId", id))
@@ -340,7 +340,7 @@ export const unshareItem = mutation({
   args: { kind: kindArg, id: v.string() },
   handler: async (ctx, { kind, id }) => {
     const userId = await getAuthUserId(ctx);
-    if (!userId) throw new Error("Not signed in.");
+    if (!userId) throw new ConvexError("Not signed in.");
     await dropShares(ctx, userId, kind, id);
   },
 });
@@ -390,13 +390,13 @@ export const copySharedFile = action({
   args: { shareId: v.string() },
   handler: async (ctx, { shareId }): Promise<{ id: string }> => {
     const userId = await getAuthUserId(ctx);
-    if (!userId) throw new Error("Sign in to save files.");
-    if (!(await ctx.runQuery(internal.files.hasPlanFor, { userId }))) throw new Error("Keeping files online needs a storage plan. Save it to this device instead.");
+    if (!userId) throw new ConvexError("Sign in to save files.");
+    if (!(await ctx.runQuery(internal.files.hasPlanFor, { userId }))) throw new ConvexError("Keeping files online needs a storage plan. Save it to this device instead.");
     const source = await ctx.runQuery(internal.files.sharedFileSource, { id: shareId, userId });
-    if (!source) throw new Error("That file isn't shared any more.");
-    if (source.used + source.size > source.quota) throw new Error("There isn't room for this file in your account. Delete something first.");
+    if (!source) throw new ConvexError("That file isn't shared any more.");
+    if (source.used + source.size > source.quota) throw new ConvexError("There isn't room for this file in your account. Delete something first.");
     const blob = await ctx.storage.get(source.storageId);
-    if (!blob) throw new Error("That file isn't available any more.");
+    if (!blob) throw new ConvexError("That file isn't available any more.");
     const storageId = await ctx.storage.store(blob);
     return { id: await ctx.runMutation(internal.files.insertCopiedFile, { userId, storageId, name: source.name }) };
   },
@@ -425,7 +425,7 @@ export const generateUploadUrl = mutation({
   handler: async (ctx, { purpose }) => {
     await assertUploadsOpen(ctx);
     const userId = await getAuthUserId(ctx);
-    if (!userId) throw new Error("Sign in to upload files.");
+    if (!userId) throw new ConvexError("Sign in to upload files.");
     if (!purpose) await assertPlanForOnline(ctx, userId);
     await assertHasRoom(ctx, userId);
     return await ctx.storage.generateUploadUrl();
@@ -440,7 +440,7 @@ export const create = mutation({
   args: { storageId: v.id("_storage"), name: v.string(), tuneId: v.optional(v.string()), keepOnline: v.optional(v.boolean()), folder: v.optional(v.string()) },
   handler: async (ctx, { storageId, name, tuneId, keepOnline, folder }) => {
     const userId = await getAuthUserId(ctx);
-    if (!userId) throw new Error("Sign in to upload files.");
+    if (!userId) throw new ConvexError("Sign in to upload files.");
     // A picture for a note goes online on any plan (everyone who can open the note sees it).
     if (!keepOnline) await assertPlanForOnline(ctx, userId, storageId);
     const meta = await assertFits(ctx, userId, storageId);
@@ -467,7 +467,7 @@ export const keepOnline = mutation({
   args: { kind: v.union(v.literal("file"), v.literal("recording"), v.literal("song")), id: v.string() },
   handler: async (ctx, { kind, id }) => {
     const userId = await getAuthUserId(ctx);
-    if (!userId) throw new Error("Not signed in.");
+    if (!userId) throw new ConvexError("Not signed in.");
     const row = await movableRow(ctx, userId, kind, id);
     if (row && !row.keepOnline) await ctx.db.patch(row._id, { keepOnline: true });
   },
@@ -523,7 +523,7 @@ const deviceArg = v.object({ key: v.string(), label: v.string() });
 /** A device reference from the client, trimmed to sane sizes. */
 export function cleanDevice(device: DeviceRef): DeviceRef {
   const key = device.key.trim().slice(0, 100);
-  if (!key) throw new Error("Missing the file's key on this device.");
+  if (!key) throw new ConvexError("Missing the file's key on this device.");
   return { key, label: device.label.trim().slice(0, 80) || "Another device" };
 }
 
@@ -533,8 +533,8 @@ export const createOnDevice = mutation({
   args: { name: v.string(), mimeType: v.string(), size: v.number(), tuneId: v.optional(v.string()), device: deviceArg, folder: v.optional(v.string()) },
   handler: async (ctx, { name, mimeType, size, tuneId, device, folder }) => {
     const userId = await getAuthUserId(ctx);
-    if (!userId) throw new Error("Sign in to save files.");
-    if (size > MAX_FILE_BYTES) throw new Error(`Files can be up to ${MAX_FILE_BYTES / (1024 * 1024)} MB.`);
+    if (!userId) throw new ConvexError("Sign in to save files.");
+    if (size > MAX_FILE_BYTES) throw new ConvexError(`Files can be up to ${MAX_FILE_BYTES / (1024 * 1024)} MB.`);
     const now = Date.now();
     const id = await ctx.db.insert("files", {
       userId,
@@ -570,12 +570,12 @@ export const moveOnline = mutation({
   args: { kind: movableKind, id: v.string(), storageId: v.id("_storage"), purpose: v.optional(v.union(v.literal("share"), v.literal("note"))) },
   handler: async (ctx, { kind, id, storageId, purpose }): Promise<string | null> => {
     const userId = await getAuthUserId(ctx);
-    if (!userId) throw new Error("Not signed in.");
+    if (!userId) throw new ConvexError("Not signed in.");
     if (!purpose) await assertPlanForOnline(ctx, userId, storageId);
     const row = await movableRow(ctx, userId, kind, id);
     if (!row) {
       await ctx.storage.delete(storageId);
-      throw new Error("File not found.");
+      throw new ConvexError("File not found.");
     }
     if (row.storageId) {
       // Already online (another device moved it first).
@@ -601,11 +601,11 @@ export const moveToDevice = mutation({
   args: { kind: movableKind, id: v.string(), device: deviceArg },
   handler: async (ctx, { kind, id, device }) => {
     const userId = await getAuthUserId(ctx);
-    if (!userId) throw new Error("Not signed in.");
+    if (!userId) throw new ConvexError("Not signed in.");
     const row = await movableRow(ctx, userId, kind, id);
-    if (!row) throw new Error("File not found.");
+    if (!row) throw new ConvexError("File not found.");
     if (!row.storageId) return;
-    if (row.keepOnline) throw new Error(`"${row.name}" is in a note, so it stays online for the people who can open the note.`);
+    if (row.keepOnline) throw new ConvexError(`"${row.name}" is in a note, so it stays online for the people who can open the note.`);
     const meta = await ctx.db.system.get(row.storageId);
     await ctx.storage.delete(row.storageId);
     await ctx.db.patch(row._id, { storageId: undefined, device: cleanDevice(device), size: meta?.size ?? row.size ?? 0 });
@@ -645,7 +645,7 @@ export const update = mutation({
   handler: async (ctx, { id, name, tuneId }) => {
     const userId = await getAuthUserId(ctx);
     const row = await ctx.db.get(id);
-    if (!userId || !row || row.userId !== userId) throw new Error("File not found.");
+    if (!userId || !row || row.userId !== userId) throw new ConvexError("File not found.");
     await ctx.db.patch(id, {
       ...(name !== undefined ? { name: name.trim().slice(0, MAX_NAME) || row.name } : {}),
       ...(tuneId !== undefined ? { tuneId: tuneId ? tuneId.slice(0, 100) : undefined } : {}),
@@ -695,9 +695,9 @@ export const shareTune = mutation({
   args: { tuneId: v.string() },
   handler: async (ctx, { tuneId }) => {
     const userId = await getAuthUserId(ctx);
-    if (!userId) throw new Error("Sign in to share a tune.");
+    if (!userId) throw new ConvexError("Sign in to share a tune.");
     const tune = await ownerTune(ctx, userId, tuneId);
-    if (!tune) throw new Error("That tune isn't in your lists.");
+    if (!tune) throw new ConvexError("That tune isn't in your lists.");
     const { chordChartId: _chart, ...snapshot } = tune;
     const existing = await ctx.db
       .query("sharedTunes")
@@ -717,7 +717,7 @@ export const unshareTune = mutation({
   args: { tuneId: v.string() },
   handler: async (ctx, { tuneId }) => {
     const userId = await getAuthUserId(ctx);
-    if (!userId) throw new Error("Not signed in.");
+    if (!userId) throw new ConvexError("Not signed in.");
     const rows = await ctx.db
       .query("sharedTunes")
       .withIndex("by_user_tune", (q) => q.eq("userId", userId).eq("tuneId", tuneId))
@@ -827,12 +827,12 @@ export const copySharedFiles = action({
   args: { shareId: v.string(), tuneId: v.string() },
   handler: async (ctx, { shareId, tuneId }): Promise<{ copied: number; skipped: number }> => {
     const userId = await getAuthUserId(ctx);
-    if (!userId) throw new Error("Sign in to save files.");
-    if (!(await ctx.runQuery(internal.files.hasPlanFor, { userId }))) throw new Error("Keeping files online needs a storage plan. Save them to this device instead.");
+    if (!userId) throw new ConvexError("Sign in to save files.");
+    if (!(await ctx.runQuery(internal.files.hasPlanFor, { userId }))) throw new ConvexError("Keeping files online needs a storage plan. Save them to this device instead.");
     const id = await ctx.runQuery(internal.files.normalizeShareId, { id: shareId });
-    if (!id) throw new Error("That tune isn't shared any more.");
+    if (!id) throw new ConvexError("That tune isn't shared any more.");
     const shared = await ctx.runQuery(internal.files.sharedTuneFiles, { shareId: id, userId });
-    if (!shared) throw new Error("That tune isn't shared any more.");
+    if (!shared) throw new ConvexError("That tune isn't shared any more.");
     let used = shared.used;
     let copied = 0;
     let skipped = 0;

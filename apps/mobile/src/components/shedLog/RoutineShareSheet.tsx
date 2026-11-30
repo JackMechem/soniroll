@@ -9,6 +9,7 @@ import { Field, Muted, SmallButton } from '@/components/shedLog/parts';
 import { ToolSheet } from '@/components/tool/SettingChip';
 import { Button } from '@/components/ui';
 import { useAppTheme } from '@/theme/ThemeProvider';
+import { errorMessage } from '@jam-practice/core/errorMessage';
 
 const SITE = 'https://www.soniroll.com';
 
@@ -36,7 +37,7 @@ export function RoutineShareSheet({ routine, visible, onClose }: { routine: Rout
       const link = `${SITE}/routine/${id}`;
       await Share.share({ message: `${name} — ${link}`, url: link, title: name });
     } catch (e) {
-      setNote(e instanceof Error ? e.message.replace(/^.*Uncaught Error: /, '').split('\n')[0] : "Couldn't make a link.");
+      setNote(errorMessage(e, "Couldn't make a link."));
     } finally {
       setBusy(null);
     }
@@ -50,7 +51,7 @@ export function RoutineShareSheet({ routine, visible, onClose }: { routine: Rout
       setCaption('');
       setNote('Posted to Community.');
     } catch (e) {
-      setNote(e instanceof Error ? e.message.replace(/^.*Uncaught Error: /, '').split('\n')[0] : "Couldn't post.");
+      setNote(errorMessage(e, "Couldn't post."));
     } finally {
       setBusy(null);
     }

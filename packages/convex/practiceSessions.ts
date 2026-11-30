@@ -1,4 +1,4 @@
-import { v } from "convex/values";
+import { ConvexError, v } from "convex/values";
 import { getAuthUserId } from "@convex-dev/auth/server";
 import { mutation, query } from "./_generated/server";
 import { Doc } from "./_generated/dataModel";
@@ -63,7 +63,7 @@ export const create = mutation({
   },
   handler: async (ctx, args) => {
     const userId = await getAuthUserId(ctx);
-    if (!userId) throw new Error("Not signed in");
+    if (!userId) throw new ConvexError("Not signed in");
     return await ctx.db.insert("practiceSessions", { userId, updatedAt: Date.now(), ...args });
   },
 });
@@ -82,7 +82,7 @@ export const update = mutation({
   },
   handler: async (ctx, { id, ...fields }) => {
     const userId = await getAuthUserId(ctx);
-    if (!userId) throw new Error("Not signed in");
+    if (!userId) throw new ConvexError("Not signed in");
     const row = await ctx.db.get(id);
     if (!row || row.userId !== userId) return;
     // Clear whichever of segments/pomodoro doesn't apply to the (possibly just-changed) type,
@@ -100,7 +100,7 @@ export const remove = mutation({
   args: { id: v.id("practiceSessions") },
   handler: async (ctx, { id }) => {
     const userId = await getAuthUserId(ctx);
-    if (!userId) throw new Error("Not signed in");
+    if (!userId) throw new ConvexError("Not signed in");
     const row = await ctx.db.get(id);
     if (!row || row.userId !== userId) return;
     await ctx.db.delete(id);
