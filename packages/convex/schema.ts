@@ -20,6 +20,8 @@ export default defineSchema({
     kind: v.union(v.literal("deleteAccount"), v.literal("password")),
     codeHash: v.string(),
     expiresAt: v.number(),
+    /** Wrong codes tried so far; the code is deleted after five. */
+    attempts: v.optional(v.number()),
   }).index("by_user_kind", ["userId", "kind"]),
 
   /** One saved Practice Timer session per row (mirrors `lib/practiceTimer.ts`'s `PracticeSession`

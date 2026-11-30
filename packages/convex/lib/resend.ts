@@ -56,9 +56,8 @@ export async function sendEmail({
     (`ResendOTP.ts`) and this app's own delete-account/password-change email confirmations
     (`convex/account.ts`), so both read the same way in an inbox. */
 export function generateOtp(): string {
-  let code = "";
-  for (let i = 0; i < 6; i++) code += Math.floor(Math.random() * 10);
-  return code;
+  const [n] = crypto.getRandomValues(new Uint32Array(1));
+  return String(n % 1_000_000).padStart(6, "0");
 }
 
 /** SHA-256 hex digest — used to store confirmation codes hashed (`convex/account.ts`'s
