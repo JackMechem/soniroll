@@ -79,10 +79,12 @@ async function barsForSong(ctx: QueryCtx, songId: Id<"chordChartSongs">) {
 /** One song's full chart data — the only query that ever reads `bars` for a single song,
     fetched lazily once that song is actually selected/displayed in the Chord Charts tool. */
 export const getSongBars = query({
-  args: { songId: v.id("chordChartSongs") },
-  handler: async (ctx, { songId }) => {
+  // Ids arrive from links, so strings: a mangled one finds nothing instead of throwing.
+  args: { songId: v.string() },
+  handler: async (ctx, args) => {
+    const songId = ctx.db.normalizeId("chordChartSongs", args.songId);
     const userId = await getAuthUserId(ctx);
-    if (!userId) return null;
+    if (!userId || !songId) return null;
     const song = await ctx.db.get(songId);
     if (!song || song.userId !== userId) return null;
     return barsForSong(ctx, songId);

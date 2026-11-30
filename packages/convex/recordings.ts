@@ -172,8 +172,11 @@ export const listForRoutine = query({
 });
 
 export const get = query({
-  args: { id: v.id("recordings") },
-  handler: async (ctx, { id }) => {
+  // Ids arrive from links, so strings: a mangled one finds nothing instead of throwing.
+  args: { id: v.string() },
+  handler: async (ctx, args) => {
+    const id = ctx.db.normalizeId("recordings", args.id);
+    if (!id) return null;
     const userId = await getAuthUserId(ctx);
     const row = await ctx.db.get(id);
     if (!userId || !row || row.userId !== userId) return null;

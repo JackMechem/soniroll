@@ -289,8 +289,12 @@ export const students = query({
 /** One of your students: everything you've given them, and their practice (Shed Log stats and,
     per assigned routine, a short summary — `routineReportFor` has the days). */
 export const student = query({
-  args: { id: v.id("lessonStudents"), today: v.string() },
-  handler: async (ctx, { id, today }) => {
+  // Ids arrive from links, so strings: a mangled one finds nothing instead of throwing.
+  args: { id: v.string(), today: v.string() },
+  handler: async (ctx, args) => {
+    const id = ctx.db.normalizeId("lessonStudents", args.id);
+    if (!id) return null;
+    const { today } = args;
     const row = await asTeacher(ctx, id);
     if (!row) return null;
     const features = await featuresOf(ctx, row.teacherId);
@@ -551,8 +555,12 @@ export const removeItem = mutation({
 
 /** A lesson's notes, for its notes page — the teacher's (to write) or the student's (to read). */
 export const notes = query({
-  args: { lessonId: v.id("lessonStudents"), sessionId: v.optional(v.union(v.id("lessonSessions"), v.null())) },
-  handler: async (ctx, { lessonId, sessionId }) => {
+  // Ids arrive from links, so strings: a mangled one finds nothing instead of throwing.
+  args: { lessonId: v.string(), sessionId: v.optional(v.union(v.string(), v.null())) },
+  handler: async (ctx, args) => {
+    const lessonId = ctx.db.normalizeId("lessonStudents", args.lessonId);
+    const sessionId = args.sessionId ? ctx.db.normalizeId("lessonSessions", args.sessionId) : null;
+    if (!lessonId || (args.sessionId && !sessionId)) return null;
     const userId = await me(ctx);
     const row = await ctx.db.get(lessonId);
     if (!userId || !row) return null;
@@ -979,8 +987,11 @@ function countsOf(items: Doc<"lessonItems">[], subs: Map<string, Doc<"lessonSubm
 /** A student's lessons, newest first — every one for the teacher; for the student, the ones they
     can see. Items from before lessons existed come back as `earlier`. */
 export const sessions = query({
-  args: { lessonId: v.id("lessonStudents") },
-  handler: async (ctx, { lessonId }) => {
+  // Ids arrive from links, so strings: a mangled one finds nothing instead of throwing.
+  args: { lessonId: v.string() },
+  handler: async (ctx, args) => {
+    const lessonId = ctx.db.normalizeId("lessonStudents", args.lessonId);
+    if (!lessonId) return null;
     const who = await pairRole(ctx, lessonId);
     if (!who) return null;
     const now = Date.now();
@@ -1029,8 +1040,12 @@ export const sessions = query({
 
 /** One lesson and everything in it (`sessionId` left out = the "Earlier" items). */
 export const session = query({
-  args: { lessonId: v.id("lessonStudents"), sessionId: v.optional(v.id("lessonSessions")) },
-  handler: async (ctx, { lessonId, sessionId }) => {
+  // Ids arrive from links, so strings: a mangled one finds nothing instead of throwing.
+  args: { lessonId: v.string(), sessionId: v.optional(v.string()) },
+  handler: async (ctx, args) => {
+    const lessonId = ctx.db.normalizeId("lessonStudents", args.lessonId);
+    const sessionId = args.sessionId ? ctx.db.normalizeId("lessonSessions", args.sessionId) : undefined;
+    if (!lessonId || (args.sessionId && !sessionId)) return null;
     const who = await pairRole(ctx, lessonId);
     if (!who) return null;
     const now = Date.now();
@@ -1262,8 +1277,11 @@ export const upcomingLessons = query({
 /** Everything given across all of a pair's lessons (not routines) — the "All materials" page —
     with each lesson's title and date. Students only get lessons they can see. */
 export const materials = query({
-  args: { lessonId: v.id("lessonStudents") },
-  handler: async (ctx, { lessonId }) => {
+  // Ids arrive from links, so strings: a mangled one finds nothing instead of throwing.
+  args: { lessonId: v.string() },
+  handler: async (ctx, args) => {
+    const lessonId = ctx.db.normalizeId("lessonStudents", args.lessonId);
+    if (!lessonId) return null;
     const who = await pairRole(ctx, lessonId);
     if (!who) return null;
     const now = Date.now();

@@ -377,8 +377,12 @@ export const listByUser = query({
     whole point of an unlisted post: it's not in `list`/`listByUser` to be *found*, but a direct
     link (what "Share" on a post copies) still works for anyone signed in, same as a listed one. */
 export const get = query({
-  args: { id: v.id("communityTunes") },
-  handler: async (ctx, { id }) => {
+  // A string, not v.id: the id comes from a /post/<id> link, and a mangled one should show
+  // "not found" rather than throw.
+  args: { id: v.string() },
+  handler: async (ctx, args) => {
+    const id = ctx.db.normalizeId("communityTunes", args.id);
+    if (!id) return null;
     if (await communityHidden(ctx)) return null;
     const userId = await getAuthUserId(ctx);
     if (!userId) return null;

@@ -54,7 +54,7 @@ export default function FileViewPage({ kind, id }: { kind: string; id: string })
     </PageShell>
   );
 
-  if (isLoading || (isAuthenticated && raw === undefined)) {
+  if (isLoading || (isAuthenticated && storedKind && id && raw === undefined)) {
     return (
       <div className="flex flex-1 items-center justify-center py-24">
         <LoadingSpinner />
