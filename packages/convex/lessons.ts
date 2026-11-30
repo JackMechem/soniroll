@@ -1,6 +1,6 @@
 import { v } from "convex/values";
 import { assertUploadsOpen } from "./lib/site";
-import { assertHasRoom } from "./lib/storage";
+import { assertFits, assertHasRoom, bytesUsed, quotaFor } from "./lib/storage";
 import { getAuthUserId } from "@convex-dev/auth/server";
 import { action, internalMutation, internalQuery, mutation, query, type MutationCtx, type QueryCtx } from "./_generated/server";
 import { internal } from "./_generated/api";
@@ -471,6 +471,7 @@ export const addItem = mutation({
     const routine = a.kind === "routine" ? cleanRoutine(a.routine) : null;
     if (a.kind === "routine" && !routine) throw new Error("That routine couldn't be read.");
     if (a.kind === "file" && !a.fileId) throw new Error("Choose a file.");
+    if (a.fileId) await assertFits(ctx, row.teacherId, a.fileId);
     const now = Date.now();
     return ctx.db.insert("lessonItems", {
       lessonId: row._id,
@@ -878,6 +879,12 @@ export const submitWork = mutation({
         throw new Error(`${name} isn't a file this assignment takes (${describeFiles(config)}).`);
       }
       files.push({ fileId: f.fileId, name, type, size: meta.size });
+    }
+    // New files count towards the student's online storage.
+    const added = files.filter((f) => !earlier.has(f.fileId)).reduce((sum, f) => sum + f.size, 0);
+    if (added && (await bytesUsed(ctx, userId)) + added > (await quotaFor(ctx, userId))) {
+      await dropUploads();
+      throw new Error("There isn't room for that online. Delete something on the Files page to make room.");
     }
     if (!text && links.length === 0 && files.length === 0) {
       await dropUploads();

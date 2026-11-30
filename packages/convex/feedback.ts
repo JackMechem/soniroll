@@ -18,6 +18,7 @@ const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 /** Signed-out feedback, across the whole site, per hour. */
 const MAX_ANON_PER_HOUR = 30;
 const MAX_PER_HOUR = 10;
+const MAX_SCREENSHOT_BYTES = 10 * 1024 * 1024;
 
 export const submit = mutation({
   args: {
@@ -35,6 +36,13 @@ export const submit = mutation({
     const message = a.message.trim().slice(0, MAX_MESSAGE);
     if (!message && a.kind !== "report") throw new Error("Write a few words first.");
     if (a.screenshotId && !userId) throw new Error("Sign in to attach a screenshot.");
+    if (a.screenshotId) {
+      const meta = await ctx.db.system.get(a.screenshotId);
+      if (!meta || meta.size > MAX_SCREENSHOT_BYTES || !meta.contentType?.startsWith("image/")) {
+        if (meta) await ctx.storage.delete(a.screenshotId);
+        throw new Error("Attach a picture of up to 10 MB.");
+      }
+    }
     const now = Date.now();
     if ((await siteFlags(ctx)).feedbackPaused) {
       if (a.screenshotId) await ctx.storage.delete(a.screenshotId);

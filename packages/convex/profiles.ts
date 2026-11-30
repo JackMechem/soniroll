@@ -1,7 +1,8 @@
 import { v } from "convex/values";
 import { assertUploadsOpen, communityHidden } from "./lib/site";
+import { assertFits, assertHasRoom } from "./lib/storage";
 import { getAuthUserId } from "@convex-dev/auth/server";
-import { mutation, query, type QueryCtx } from "./_generated/server";
+import { mutation, query, type MutationCtx, type QueryCtx } from "./_generated/server";
 import type { Id } from "./_generated/dataModel";
 import { normalizeUsername, usernameError } from "@jam-practice/core/username";
 import { resolvePublicTunes } from "@jam-practice/core/profileTunes";
@@ -145,6 +146,20 @@ export const claimUsername = mutation({
   },
 });
 
+const MAX_PROFILE_IMAGE_BYTES = 10 * 1024 * 1024;
+
+/** A new profile picture or banner: an image of at most 10 MB that fits in the account's online
+    storage (counting the one it replaces as freed). Deletes the upload and throws otherwise. */
+async function checkProfileImage(ctx: MutationCtx, userId: Id<"users">, storageId: Id<"_storage">, replacing?: Id<"_storage">) {
+  const meta = await ctx.db.system.get(storageId);
+  if (meta && (meta.size > MAX_PROFILE_IMAGE_BYTES || !meta.contentType?.startsWith("image/"))) {
+    await ctx.storage.delete(storageId);
+    throw new Error("Use an image of up to 10 MB.");
+  }
+  const old = replacing ? await ctx.db.system.get(replacing) : null;
+  await assertFits(ctx, userId, storageId, old?.size ?? 0);
+}
+
 /** Step 1 of the avatar upload flow: a one-time URL the browser uploads the resized image file
     to directly (standard Convex file-upload pattern), returning a `storageId` once that succeeds
     — see `setAvatar` for step 2, which actually attaches that id to the profile. */
@@ -154,6 +169,7 @@ export const generateAvatarUploadUrl = mutation({
     await assertUploadsOpen(ctx);
     const userId = await getAuthUserId(ctx);
     if (!userId) throw new Error("Not signed in");
+    await assertHasRoom(ctx, userId);
     return await ctx.storage.generateUploadUrl();
   },
 });
@@ -172,6 +188,7 @@ export const setAvatar = mutation({
       .query("profiles")
       .withIndex("by_user", (q) => q.eq("userId", userId))
       .unique();
+    await checkProfileImage(ctx, userId, storageId, mine?.avatarStorageId);
     if (mine?.avatarStorageId) await ctx.storage.delete(mine.avatarStorageId);
     if (mine) {
       await ctx.db.patch(mine._id, { avatarStorageId: storageId, updatedAt: Date.now() });
@@ -227,6 +244,7 @@ export const setBannerImage = mutation({
       .query("profiles")
       .withIndex("by_user", (q) => q.eq("userId", userId))
       .unique();
+    await checkProfileImage(ctx, userId, storageId, mine?.bannerStorageId);
     if (mine?.bannerStorageId) await ctx.storage.delete(mine.bannerStorageId);
     if (mine) await ctx.db.patch(mine._id, { bannerStorageId: storageId, updatedAt: Date.now() });
     else await ctx.db.insert("profiles", { userId, username: "", instruments: [], isPublic: false, bannerStorageId: storageId, updatedAt: Date.now() });
