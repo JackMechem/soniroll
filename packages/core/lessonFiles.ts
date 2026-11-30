@@ -95,13 +95,13 @@ export function fileAllowed(c: SubmitConfig, name: string, mime: string): boolea
 export function describeFiles(c: SubmitConfig): string {
   if (anyFile(c)) return "any file";
   const names = [...FILE_KINDS.filter((k) => c.fileKinds.includes(k.id)).map((k) => k.label.toLowerCase()), ...c.extensions];
-  return names.length <= 1 ? names.join("") : `${names.slice(0, -1).join(", ")} or ${names.at(-1)}`;
+  return names.length <= 1 ? names.join("") : `${names.slice(0, -1).join(", ")} or ${names[names.length - 1]}`;
 }
 
 /** "a file (audio), text or a link". */
 export function describeSubmit(c: SubmitConfig): string {
   const parts = [...(c.file ? [`a file (${describeFiles(c)})`] : []), ...(c.text ? ["text"] : []), ...(c.link ? ["a link"] : [])];
-  return parts.length <= 1 ? parts.join("") : `${parts.slice(0, -1).join(", ")} or ${parts.at(-1)}`;
+  return parts.length <= 1 ? parts.join("") : `${parts.slice(0, -1).join(", ")} or ${parts[parts.length - 1]}`;
 }
 
 export function cleanLink(raw: string): string | null {

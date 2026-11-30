@@ -1,6 +1,6 @@
 "use client";
 
-import { createContext, useContext, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { createContext, useContext, useEffect, useEffectEvent, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { CheckIcon, CloseIcon, SlidersIcon } from "@/components/tools";
 import { rewardGradient, usePopKey, useReward } from "@/components/reward/Reward";
@@ -125,6 +125,7 @@ export function SettingChip({
     if (onOpenChange) onOpenChange(value);
     if (openProp === undefined) setOpenState(value);
   };
+  const close = useEffectEvent(() => setOpen(false));
   const reward = useReward();
   const valueKey = `${typeof value === "string" || typeof value === "number" ? String(value) : ""}|${toggle?.checked ?? ""}`;
   const pop = usePopKey(valueKey);
@@ -151,11 +152,11 @@ export function SettingChip({
     const onDown = (e: PointerEvent) => {
       const t = e.target as Node;
       if (inFloatingMenu(e.target)) return;
-      if (!chipRef.current?.contains(t) && !popRef.current?.contains(t)) setOpen(false);
+      if (!chipRef.current?.contains(t) && !popRef.current?.contains(t)) close();
     };
     const onKey = (e: KeyboardEvent) => {
       // A dropdown open inside the popover closes first.
-      if (e.key === "Escape" && !document.querySelector('[role="listbox"], [role="menu"]')) setOpen(false);
+      if (e.key === "Escape" && !document.querySelector('[role="listbox"], [role="menu"]')) close();
     };
     document.addEventListener("pointerdown", onDown);
     window.addEventListener("keydown", onKey);
