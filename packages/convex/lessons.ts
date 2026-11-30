@@ -642,6 +642,7 @@ export const emailInvite = action({
       "",
       "If you weren't expecting this, you can ignore it.",
     ].join("\n");
+    await ctx.runMutation(internal.emailQuota.take, { userId });
     const html = `<div style="font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;max-width:520px;margin:0 auto;padding:24px;color:#111">
   <p style="font-size:13px;font-weight:700;color:#6366f1;margin:0 0 8px">Lessons on soniroll</p>
   <h1 style="font-size:22px;margin:0 0 12px">${escapeHtml(from)} invited you to their lessons</h1>

@@ -329,6 +329,12 @@ export const performDelete = internalMutation({
     // Chord charts and their folders (in background batches; a library can hold thousands).
     await ctx.scheduler.runAfter(0, internal.chordCharts.purgeUser, { userId });
 
+    for (const row of await ctx.db
+      .query("sentEmails")
+      .withIndex("by_user_at", (q) => q.eq("userId", userId))
+      .collect())
+      await ctx.db.delete(row._id);
+
     // Practice Timer sessions.
     for (const row of await ctx.db
       .query("practiceSessions")

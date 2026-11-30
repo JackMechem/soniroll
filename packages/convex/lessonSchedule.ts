@@ -496,6 +496,12 @@ export const offerTimes = action({
     if (!userId) throw new Error("Sign in to offer times.");
     const o = await ctx.runMutation(internal.lessonSchedule.createOffer, { userId, ...args });
     if (!o.to) return { token: o.token, sentTo: null, emailFailed: false };
+    // Over the cap: the offer stands (its link works); the email just isn't sent.
+    const allowed = await ctx.runMutation(internal.emailQuota.take, { userId }).then(
+      () => true,
+      () => false,
+    );
+    if (!allowed) return { token: o.token, sentTo: o.to, emailFailed: true };
     const link = `${site()}/lessons/book?offer=${o.token}`;
     const zone = zoneName(o.tz, o.slots[0].start);
     const list = o.slots.map((s) => formatSlot(s, o.tz));

@@ -15,6 +15,13 @@ export default defineSchema({
       `convex/account.ts`'s `request*`/`confirm*` action pairs. One row per `(userId, kind)`; a
       fresh request replaces any existing pending one for that same kind (no stacking multiple
       live codes). Stores a SHA-256 hash of the code, not the code itself. */
+  /** One row per email someone had soniroll send to another person (lesson invites, offered
+      times), for the per-account cap in `emailQuota.ts`. Rows older than a day are cleared. */
+  sentEmails: defineTable({
+    userId: v.id("users"),
+    at: v.number(),
+  }).index("by_user_at", ["userId", "at"]),
+
   pendingConfirmations: defineTable({
     userId: v.id("users"),
     kind: v.union(v.literal("deleteAccount"), v.literal("password")),
