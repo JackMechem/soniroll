@@ -1,3 +1,5 @@
+import { safeEqual } from "./safeEqual";
+
 /**
  * Polar webhook signatures (Standard Webhooks). Polar's newer secrets look like `whsec_<base64>`
  * and sign with the decoded bytes; the Polar component's SDK (0.x, pinned — see `billing.ts`) only
@@ -50,7 +52,7 @@ export async function validPolarSignature(body: string, headers: Headers, secret
   const expected = await Promise.all(keysOf(secret).map((key) => hmac(key, content)));
   return sigs.split(" ").some((part) => {
     const [version, sig] = part.split(",", 2);
-    return version === "v1" && !!sig && expected.includes(sig);
+    return version === "v1" && !!sig && expected.some((e) => safeEqual(e, sig));
   });
 }
 

@@ -4,6 +4,7 @@ import type { Id } from "./_generated/dataModel";
 import { action, httpAction, internalAction, type ActionCtx } from "./_generated/server";
 import { type InboxRow, opVal } from "./inboxCore";
 import { REPO } from "./lib/github";
+import { safeEqual } from "./lib/safeEqual";
 
 /**
  * The admin inbox, the same on every deployment. Production holds the one shared list: a
@@ -209,7 +210,7 @@ export const forward = internalAction({
 export const hub = httpAction(async (ctx, req) => {
   const secret = process.env.FEEDBACK_HUB_SECRET;
   if (!secret) return new Response("The shared inbox isn't set up here.", { status: 503 });
-  if (req.headers.get("x-hub-secret") !== secret) return new Response("Not allowed.", { status: 401 });
+  if (!safeEqual(req.headers.get("x-hub-secret") ?? "", secret)) return new Response("Not allowed.", { status: 401 });
   const json = (await req.json()) as Record<string, unknown>;
   const ok = (data: unknown) => new Response(JSON.stringify(data ?? null), { status: 200, headers: { "content-type": "application/json" } });
   try {
