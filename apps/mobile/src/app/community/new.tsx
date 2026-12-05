@@ -17,6 +17,7 @@ import { useSetlists } from '@/lib/useSetlists';
 import { tuneSummary, useTuneLists } from '@/lib/useTuneList';
 import { useAppTheme } from '@/theme/ThemeProvider';
 import { TextInput } from '@/components/ThemedTextInput';
+import { errorMessage } from '@jam-practice/core/errorMessage';
 
 /**
  * Posting to Community, as a full page (reached from Community's + or a setlist's ⋮ → Post to
@@ -83,7 +84,7 @@ function NewPostScreen() {
       });
       router.replace({ pathname: '/post/[id]', params: { id } });
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Couldn't post that.");
+      setError(errorMessage(e, "Couldn't post that."));
     } finally {
       setPosting(false);
     }

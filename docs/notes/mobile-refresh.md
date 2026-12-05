@@ -825,3 +825,117 @@ notes, Recordings, History); its box → "Done today"; the routine screen (Today
 title, Notes, Coming up, History "2/2 · 20 min"); Start notes → "Bass · Scales" opening with
 "## Notes". Not seen: recording a clip (the emulator has no mic), a tool opening when a step starts,
 the day timer with a real run, dark mode.
+
+## 2026-12-05: Metronome Random meters on the phone (FB-34)
+
+The website's third meter mode (see "Metronome: Random meters" in
+`tools-jam-practice-and-metronome.md`), ported to `app/tool/metronome.tsx`.
+- The mode switch is One meter / Changing / Random ("Changing meters" shortened as on the website,
+  so three fit). Random's chips: **Meters** (title "Random meters": "Bars of each meter" 1–16 as a
+  `CountField`, "Meters in the mix" as `PoolPills` with the ⓘ; empty pool = all, with the "None
+  picked" line), Subdivision and Sound. Accents can't be tapped in Random (no cycle hint).
+- Same settings fields in the same synced object (`randomMeters`, `randomPool`, `randomBars`), so a
+  choice made on the website shows on the phone and back. `useStructure` is read as off while
+  `randomMeters` is on, and the switch writes both flags, like the website.
+- The pure helpers moved to `packages/core/randomMeters.ts` (typed with core's `BeatLevel` from
+  `clickSounds`, the same `0 | 1 | 2 | 3` as the web's); `apps/web/lib/randomMeters.ts` is a
+  one-line shim.
+- `lib/metronomeEngine.ts`: `updateMetronomeRandom` (picks the start and next meter while stopped,
+  only touching the snapshot when something shown changed), `advanceRandom` at the bar line inside
+  `getSettingsForTick` (Random wins over a structure; tempo converted per beat unit), the snapshot's
+  `randomMeter` / `randomNext` / `randomBarsLeft`, and Stop moving the next meter into the current
+  one. One small difference from the website: switching to Random while it runs brings the first
+  random meter in at the next bar line (the website keeps the old meter until Stop).
+- Under the beats, `NextMeter`: "Now 5/4 → Next 7/8 · in 2 bars", the pill turning accent as
+  "Next bar 7/8" on the last bar; stopped, "Starts in 5/4 → Next 7/8". The tempo header shows the
+  meter playing.
+
+**Verified:** `npx tsc --noEmit` in `apps/mobile`, `apps/web` and `packages/core`; `npx eslint` on
+the changed files in both apps; the core helpers with a node script (empty pool = all, no repeats
+in 1,000 picks from two, the compound accents). **Not verified:** nothing was run on a device or the
+emulator (the machine was short on memory), so the screen, the three-way switch's fit at 390, the
+sheet, the meter changing in time and the next-meter line counting down are unseen and unheard.
+
+## 2026-12-05: Note Trainer notes on a staff on the phone (FB-37)
+
+The website's "Show the note as" (see "Note Trainer: notes on a staff" in `tools-trainers.md`),
+ported to `app/tool/note-trainer.tsx`.
+- The Sound chip's sheet ("Sound & display") has **Show the note as** Name / Staff / Both and, when
+  the staff shows, **Clef** (For the instrument / Treble / Bass / Alto), both as `PillChoice`s with
+  their ⓘ. The chip's value adds "· staff" or "· name + staff". Same fields as the website
+  (`noteDisplay`, `clef`) in the same synced object.
+- The clef logic moved to `packages/core/noteStaff.ts` (`staffFor`, `CLEF_CHOICES`, `NOTE_DISPLAYS`,
+  and `vexStaffKey`, the "C#4" → "c#/4" conversion); the website's `components/NoteStaff.tsx`
+  re-exports them and keeps its own drawing, so `NoteTrainer.tsx` didn't change.
+- `lib/notation/noteStaffNotation.ts` makes the same VexFlow calls as the website (a clef with 8vb
+  for guitar and bass, a whole note, its accidental) through `vexflowNative.ts`, and the same frame
+  around the middle line; `components/NoteStaff.tsx` draws it with `NotationItems` in the text
+  colour, or the grade colour once graded. Running, the ring grows from 168 to 208 with a 144 staff
+  in it; Both (or Staff once graded in Listen) shows the name under the ring.
+
+**Verified:** `npx tsc --noEmit` in `apps/mobile`, `apps/web` and `packages/core`; `npx eslint` on
+the changed files; the native layout run in node (bundled with esbuild) for guitar E2, piano C3 and
+F#5, bass Bb1, viola C4 and piano C8, drawn to a PNG and looked at: treble 8vb, bass, alto clefs,
+sharps/flats and ledger lines all right, the staff shrinking only for C8. **Not verified:** nothing
+was run on a device or the emulator, so the ring, the sheet, the colours (light/dark, grade colours)
+and listen mode with a real mic are unseen.
+
+### Guess the Chord: sing the notes back (2026-12-05, FB-39)
+
+The website's "Sing it" (commit f45b390) on the phone (`app/tool/guess-the-chord.tsx`).
+- A new **Answer** chip, first in the row: Name it / Sing it, and with Sing it the mic options
+  (Listen while it plays; under Advanced the tolerance, hold time, sensitivity and a reset). Same
+  settings fields as the website (`answerBy`, `listenWhilePlaying`, `toleranceCents`, `holdMs` 210,
+  `sensitivity`), so the choice follows you. "Give the root" hides while singing.
+- Singing: the chord plays, the mic waits until it has finished (+250 ms) unless Listen while it
+  plays is on, then a slot per note, bottom up (a slash chord's bass first), fills in as you sing
+  it; the next one is outlined in the accent. "Heard …" under them, in the miss colour for a wrong
+  held note. Replay and I give up (then Next) sit at the bottom where the keyboard is in Name it.
+  No answer timer, so the ring stays still until the round is graded, then counts the pause.
+  Results count half credit when there is some (only singing gives it).
+- If the mic can't open: the error plus **Use Name it instead**.
+- **Shared logic:** `packages/core/chordSingBack.ts` holds the chord spelling the website had
+  inside `GuessTheChord.tsx` (`spelledChordAnswer`, so the slots show B♭ not A♯) and the per-reading
+  matcher (`singBackFrame`: hold for the hold time, any octave, holding the note just sung isn't
+  wrong, a wrong note counts once, half credit if one was held). The website now imports both;
+  its behaviour is the same code moved.
+- The phone's mic gives a reading every 50 ms (not 30), so the hold time is divided by 50.
+- Left out, as in the Note Trainer and Find the Root: the input picker, the mic test and the level
+  bar.
+
+**Verified:** `npx tsc --noEmit` in apps/mobile, apps/web, apps/desktop and packages/core;
+`npx eslint` on the changed files; a node script feeding made-up pitch readings to `singBackFrame`
+(octave-down singing, holding a sung note on the way to the next, a held wrong note giving half
+credit, too-short notes ignored, a slash chord) and printing spellings. **Not verified:** nothing
+was run on a device or the emulator, so the chip sheet, the slots at phone width, light/dark, and
+singing into a real mic are unseen. The phone's mic input has a 600 Hz low-pass (tuned for bass),
+so high voices may be picked up less well; untried.
+
+### Jam Practice: the chart and a backing track (2026-12-05, FB-40)
+
+The website's "Chart & backing" (commit 1c264f9) on the phone (`app/tool/jam-practice.tsx`).
+- A new **Chart & backing** chip with the website's two switches (`showChart`, `backingTrack`, same
+  settings key and fields) and a "Change the band in Rhythm Section" button (it stops anything
+  playing first, so two bands never run at once).
+- **Show the chart:** the picked tune's chart, found like the website's `TuneChart`: the tune's
+  linked chart (`tuneChartIds`), else a library chart with the same title (lower case, letters and
+  digits only, no leading "The"), transposed to the picked key, drawn with Rhythm Section's
+  `RhythmChart` (the playing bar lit). With a tune picked and the chart on, the screen stops
+  scrolling: a compact header (name, key · time · tempo, the beat strip and what's playing) and the
+  chart in a scrolling area of its own under it. Chart off, the screen is as before.
+- **Play a backing track:** `lib/backingTrack.ts` (port of the website's) starts the phone's Rhythm
+  Section engine with your saved band and groove settings, the Computer on bass, counting in for
+  the count-in length (the engine's new `countInBars`, each count-in bar's first beat louder, as on
+  the website), then playing until Stop. No chart, or the sounds failing to load, falls back to the
+  click with a line saying why. The phone has no room reverb, so the room settings are skipped.
+- Rhythm Section's settings types and defaults moved out of `app/tool/rhythm-section.tsx` into
+  `lib/rhythmSectionSettings.ts` (keys and fields unchanged) so Jam Practice can read them.
+- Unlike the website, once the chart is found for a backing track the request is cleared, so
+  switching the chart on or off while it plays (which remounts the chart finder) can't start a
+  second band.
+
+**Verified:** `npx tsc --noEmit` and `npx eslint` on the changed files in apps/mobile; a node
+script for the title matching, the key transposition (G- → A- is 2 semitones) and the count-in
+accents (2 bars of 3/4: X..X..). **Not verified:** nothing was run on a device or the emulator, so
+the layout, the chart's lit bar, the band's count-in and playing, the fallbacks and the sheet's
+button are unseen and unheard; not tried signed in or with a chart linked on a tune.

@@ -13,6 +13,7 @@ import ScoreEditor from "@/components/notation/ScoreEditor";
 import { DotsVerticalIcon, DownloadIcon, PlusIcon, ScoreIcon, TrashIcon, UploadIcon } from "@/components/tools";
 import { cleanScore, type Transcription } from "@/lib/bassTranscription";
 import { type ScoreMeta, newScore, useScore, useScoreActions, useScoreList } from "@/lib/useScores";
+import { errorMessage } from "@jam-practice/core/errorMessage";
 
 const FILE_FORMAT = "soniroll.score";
 
@@ -55,7 +56,7 @@ function ScoreList({ onOpen }: { onOpen: (id: string) => void }) {
     try {
       onOpen(await create(data ?? newScore()));
     } catch (e) {
-      setError((e as Error).message);
+      setError(errorMessage(e));
     }
   }
   async function importFile(file: File) {

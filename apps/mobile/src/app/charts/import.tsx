@@ -14,6 +14,7 @@ import { useChartLinker } from '@/lib/useTuneList';
 import { useKeyboardHeight } from '@/lib/useKeyboardHeight';
 import { useAppTheme } from '@/theme/ThemeProvider';
 import { TextInput } from '@/components/ThemedTextInput';
+import { errorMessage } from '@jam-practice/core/errorMessage';
 
 /** A soniroll chart link first, quietly falling back to an iReal Pro playlist link — never naming
     iReal Pro anywhere a user can see (same rule as the web app). */
@@ -50,7 +51,7 @@ function ImportChartsScreen() {
     try {
       playlist = parsePlaylistInput(text);
     } catch (e) {
-      setStatus({ kind: 'error', message: e instanceof Error ? e.message : "Couldn't read that." });
+      setStatus({ kind: 'error', message: errorMessage(e, "Couldn't read that.") });
       return;
     }
     setImporting(true);
@@ -73,7 +74,7 @@ function ImportChartsScreen() {
       });
       setLinkText('');
     } catch (e) {
-      setStatus({ kind: 'error', message: e instanceof Error ? e.message : "Couldn't import that playlist." });
+      setStatus({ kind: 'error', message: errorMessage(e, "Couldn't import that playlist.") });
     } finally {
       setImporting(false);
     }

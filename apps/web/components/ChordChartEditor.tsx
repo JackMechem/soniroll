@@ -23,6 +23,7 @@ import { useLeaveGuard } from "@/components/library/useLeaveGuard";
 import { LibraryIcon, PlusIcon, TrashIcon } from "@/components/tools";
 import { encodeChartString } from "@/lib/chartString";
 import { parseBarSlots, parseChordToken, slotsToText, type Bar, type ChordSlot, type IRealSong } from "@/lib/iRealPro";
+import { errorMessage } from "@jam-practice/core/errorMessage";
 
 const STARTING_BARS = 4;
 const BARS_PER_ROW = 4;
@@ -382,7 +383,7 @@ export default function ChordChartEditor({
       await onSave(song, playlistName);
       guard.leave(onClose);
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Couldn't save that chord chart.");
+      setError(errorMessage(e, "Couldn't save that chord chart."));
     } finally {
       setSaving(false);
     }

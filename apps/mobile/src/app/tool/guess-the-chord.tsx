@@ -14,6 +14,7 @@ import {
   type ChordQuality,
   type ChordRound,
 } from '@jam-practice/core/chords';
+import { pitchName, singBackFrame, spelledChordAnswer } from '@jam-practice/core/chordSingBack';
 import { prettyQuality } from '@jam-practice/core/iRealPro';
 import { scoreOf, type Grade } from '@jam-practice/core/noteGrade';
 import { ACCIDENTAL_STYLES, type AccidentalStyle } from '@jam-practice/core/noteSpelling';
@@ -28,7 +29,7 @@ import { LevelComplete } from '@/components/learning/LevelComplete';
 import { cumulativeItems, levelQueue } from '@jam-practice/core/learningPath';
 import { useLearnSession } from '@/lib/useLearnSession';
 import { CountdownLabel, ElapsedTimer } from '@/components/CountdownLabel';
-import { ChordIcon, PlayIcon, StopwatchIcon } from '@/components/icons';
+import { ChordIcon, MicrophoneIcon, PlayIcon, StopwatchIcon } from '@/components/icons';
 import { ScreenSpinner, withScreenLoader } from '@/components/ScreenLoader';
 import { SwitchRow } from '@/components/SwitchRow';
 import {
@@ -47,6 +48,8 @@ import {
   PoolHeader,
   QuizRing,
   ResultsPanel,
+  SheetButton,
+  SheetDivider,
   SliderField,
   StrugglesChip,
   TextButton,
@@ -60,10 +63,11 @@ import { Segmented } from '@/components/tool/reward';
 import { SettingChip, SettingsBar } from '@/components/tool/SettingChip';
 import { Button } from '@/components/ui';
 import { RegisterIcon, ToneIcon } from '@/components/tool/toolIcons';
+import { SENSITIVITY, startAudioInput, type AudioInput } from '@/lib/audioInput';
 import { DEFAULT_EAR_TRAINING_TONE_ID, EAR_TRAINING_TONES, asToneId, playNote, playNotesTogether } from '@/lib/sampledTones';
 import { startTone } from '@/lib/toneGenerator';
 import { useSyncedSettings } from '@/lib/useSyncedSettings';
-import { useAppTheme } from '@/theme/ThemeProvider';
+import { useAppTheme, withAlpha } from '@/theme/ThemeProvider';
 import { useToolActivity } from '@/lib/toolTime';
 import { useStopOnBlur } from '@/lib/useStopOnBlur';
 import { useKeepAwakeWhile } from '@/lib/useKeepAwake';
@@ -82,6 +86,14 @@ import { useKeepAwakeWhile } from '@/lib/useKeepAwake';
  * screen, with the typed symbol previewed live in the ring. Otherwise laid out like the website's
  * (`components/tool/ear.tsx`): History / Struggles chips, the ring, Start, Practice / Learn and
  * the option chips.
+ *
+ * "Sing it" (Answer chip, FB-39, as on the website): the chord plays, then you sing its notes back
+ * from the bottom up (a slash chord's bass first). A slot per note fills with its name as the mic
+ * hears it (any octave, within the tolerance, held for the hold time); once all are sung the
+ * round is graded (half credit if a wrong note was held on the way). The matching is shared with
+ * the website (`@jam-practice/core/chordSingBack`). No answer timer while singing. Left out from
+ * the website, as in the Note Trainer and Find the Root: the input picker, the mic test and the
+ * level bar (the phone has one mic and its input is gain-normalised).
  */
 const MIN_ROUND_SECONDS = 5;
 const MAX_ROUND_SECONDS = 45;
@@ -99,6 +111,16 @@ const MAX_ADVANCE_DELAY_MS = 8000;
 const DEFAULT_ADVANCE_DELAY_MS = 2000;
 
 const DEFAULT_SLASH_CHANCE = 35;
+
+/** Sing it: the mic waits until the chord has finished (plus this) unless "Listen while it plays"
+    is on, so it doesn't hear the piano. */
+type AnswerBy = 'name' | 'sing';
+const AFTER_CHORD_MS = 250;
+/** How often a pitch reading arrives on the phone (`lib/audioInput.ts`'s analysis interval, not the
+    website's 30 ms), so the hold time means the same thing. */
+const FRAME_MS = 50;
+/** Clock reads, only from handlers and the mic callback (never during render). */
+const nowMs = () => Date.now();
 
 type PlaybackStyle = 'block' | 'arpeggio';
 const PLAYBACK_STYLES: { value: PlaybackStyle; label: string }[] = [
@@ -124,6 +146,15 @@ type Session = {
   rounds: ChordRound[];
   answers: string[];
   queue: ChordRound[];
+  /** Sing it (`SingBackState`): notes sung so far, whether a wrong one was held, the pitch class
+      just sung, the mic's steadiness count. Frames before `listenFrom` are ignored (the chord is
+      still sounding). */
+  sung: number;
+  wrong: boolean;
+  lastHitPc: number | null;
+  listenFrom: number;
+  stable: number;
+  last: number | null;
 };
 
 type Summary = { results: Grade[]; rounds: ChordRound[]; answers: string[] };
@@ -164,6 +195,11 @@ const DEFAULT_SETTINGS = {
   revealNotes: true,
   accidentalStyle: 'sharp' as AccidentalStyle,
   history: [] as HistoryEntry[],
+  answerBy: 'name' as AnswerBy,
+  listenWhilePlaying: false,
+  toleranceCents: 50,
+  holdMs: 210,
+  sensitivity: 'normal',
 };
 
 function playClick() {
@@ -195,6 +231,10 @@ function GuessTheChordScreen() {
   const roundCount = Math.min(MAX_ROUND_COUNT, Math.max(MIN_ROUND_COUNT, Math.round(settings.roundCount)));
   const register = REGISTERS.find((r) => r.id === settings.registerId) ?? REGISTERS.find((r) => r.id === DEFAULT_REGISTER_ID)!;
   const pool = CHORD_QUALITIES.filter((q) => settings.chordIds.includes(q.id));
+  const answerBy: AnswerBy = settings.answerBy === 'sing' ? 'sing' : 'name';
+  const singing = answerBy === 'sing';
+  const { listenWhilePlaying, toleranceCents, holdMs } = settings;
+  const sensitivity = settings.sensitivity in SENSITIVITY ? settings.sensitivity : 'normal';
 
   const [round, setRound] = useState<ChordRound | null>(null);
   const [running, setRunning] = useState(false);
@@ -217,6 +257,12 @@ function GuessTheChordScreen() {
   const [sessionStartedAt, setSessionStartedAt] = useState<number | null>(null);
   // The learning-path level being played (0-based), while a learn-mode session runs.
   const [activeLevel, setActiveLevel] = useState<number | null>(null);
+  // Sing it: notes sung so far this round, what the mic last settled on, and whether the chord is
+  // still sounding (the mic waits).
+  const [sungCount, setSungCount] = useState(0);
+  const [heard, setHeard] = useState<{ text: string; wrong: boolean } | null>(null);
+  const [chordSounding, setChordSounding] = useState(false);
+  const [micFailed, setMicFailed] = useState(false);
 
   const intervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const roundSeedRef = useRef(0);
@@ -224,7 +270,19 @@ function GuessTheChordScreen() {
   const toneIdRef = useRef(toneId);
   const playbackStyleRef = useRef(playbackStyle);
   const sessionRef = useRef<Session | null>(null);
-  const cfgRef = useRef({ advanceDelayMs, soundFeedback });
+  const cfgRef = useRef({
+    advanceDelayMs,
+    soundFeedback,
+    listenWhilePlaying,
+    toleranceCents,
+    holdFrames: Math.max(1, Math.round(holdMs / FRAME_MS)),
+    silenceRms: SENSITIVITY[sensitivity].rms,
+  });
+  const inputRef = useRef<AudioInput | null>(null);
+  /** Whether the running session is Sing it (set at Start; the chips hide while it runs). */
+  const singingRef = useRef(false);
+  const mountedRef = useRef(true);
+  const soundingTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   // What's typed, readable from the session timer's closure (created once per session).
   const typedRef = useRef('');
   const skipRef = useRef<(() => void) | null>(null);
@@ -236,8 +294,15 @@ function GuessTheChordScreen() {
   useEffect(() => {
     toneIdRef.current = toneId;
     playbackStyleRef.current = playbackStyle;
-    cfgRef.current = { advanceDelayMs, soundFeedback };
-  }, [toneId, playbackStyle, advanceDelayMs, soundFeedback]);
+    cfgRef.current = {
+      advanceDelayMs,
+      soundFeedback,
+      listenWhilePlaying,
+      toleranceCents,
+      holdFrames: Math.max(1, Math.round(holdMs / FRAME_MS)),
+      silenceRms: SENSITIVITY[sensitivity].rms,
+    };
+  }, [toneId, playbackStyle, advanceDelayMs, soundFeedback, listenWhilePlaying, toleranceCents, holdMs, sensitivity]);
 
   useEffect(() => {
     chordStatsRef.current = settings.chordStats;
@@ -246,11 +311,15 @@ function GuessTheChordScreen() {
   useEffect(() => {
     const playback = playbackTimeouts.current;
     const clicks = countdownClickTimeouts.current;
+    mountedRef.current = true;
     return () => {
+      mountedRef.current = false;
       if (intervalRef.current) clearInterval(intervalRef.current);
       if (skipTimeoutRef.current) clearTimeout(skipTimeoutRef.current);
+      if (soundingTimeoutRef.current) clearTimeout(soundingTimeoutRef.current);
       playback.forEach(clearTimeout);
       clicks.forEach(clearTimeout);
+      inputRef.current?.stop();
     };
   }, []);
 
@@ -282,13 +351,33 @@ function GuessTheChordScreen() {
 
   function playChordSound(notes: string[]) {
     clearPlayback();
+    const session = sessionRef.current;
+    // Sing it: the mic waits for the chord to finish (it would hear the piano's notes).
+    const gate = !!session && session.round?.notes === notes && singingRef.current && !cfgRef.current.listenWhilePlaying;
+    if (gate && session) session.listenFrom = Infinity;
+    if (soundingTimeoutRef.current) clearTimeout(soundingTimeoutRef.current);
+    setChordSounding(gate);
+    let started: Promise<unknown>;
+    let lengthMs = CHORD_NOTE_DURATION_SECONDS * 1000;
     if (playbackStyleRef.current === 'arpeggio') {
       notes.forEach((n, i) => {
         playbackTimeouts.current.push(setTimeout(() => playNote(n, CHORD_NOTE_DURATION_SECONDS, toneIdRef.current), i * ARPEGGIO_GAP_MS));
       });
+      lengthMs += (notes.length - 1) * ARPEGGIO_GAP_MS;
+      started = Promise.resolve();
     } else {
-      void playNotesTogether(notes, CHORD_NOTE_DURATION_SECONDS, toneIdRef.current);
+      started = playNotesTogether(notes, CHORD_NOTE_DURATION_SECONDS, toneIdRef.current);
     }
+    if (!gate || !session) return;
+    void started.then(() => {
+      if (sessionRef.current !== session || session.round?.notes !== notes) return;
+      const waitMs = lengthMs + AFTER_CHORD_MS;
+      session.listenFrom = nowMs() + waitMs;
+      soundingTimeoutRef.current = setTimeout(() => {
+        soundingTimeoutRef.current = null;
+        if (mountedRef.current) setChordSounding(false);
+      }, waitMs);
+    });
   }
 
   function endSession() {
@@ -301,6 +390,12 @@ function GuessTheChordScreen() {
     }
     clearPlayback();
     clearCountdownClicks();
+    if (soundingTimeoutRef.current) clearTimeout(soundingTimeoutRef.current);
+    soundingTimeoutRef.current = null;
+    inputRef.current?.stop();
+    inputRef.current = null;
+    setChordSounding(false);
+    setHeard(null);
     sessionRef.current = null;
     setRunning(false);
     setStatus(null);
@@ -347,9 +442,42 @@ function GuessTheChordScreen() {
     gradeAndReveal();
   }
 
+  /** Sing it: "I give up" — the round counts as missed and the chord is revealed. */
+  function giveUpSinging() {
+    const session = sessionRef.current;
+    if (!session || !session.round || session.best !== null) return;
+    session.answers.push('');
+    lockInRound('incorrect');
+  }
+
+  /** Sing it: each mic reading (about 20 a second). A pitch has to hold for the hold time before it
+      counts; the right note (any octave) moves on to the next one, and once every note is sung the
+      round's graded: right, or half credit if a wrong note was held on the way. */
+  function handleFrame(freq: number | null) {
+    const session = sessionRef.current;
+    const r = session?.round;
+    if (!session || !r || session.best !== null) return;
+    if (nowMs() < session.listenFrom) return;
+    const event = singBackFrame(session, freq, r.notes, cfgRef.current);
+    if (event.kind === 'silence') setHeard(null);
+    if (event.kind !== 'hit' && event.kind !== 'wrong') return;
+    const { cents } = event;
+    const text = `${noteGlyphs(pitchName(event.note))} (${cents > 0 ? '+' : ''}${cents}¢)`;
+    if (event.kind === 'wrong') {
+      setHeard({ text, wrong: true });
+      return;
+    }
+    setSungCount(session.sung);
+    setHeard({ text, wrong: false });
+    if (event.grade) {
+      session.answers.push('');
+      lockInRound(event.grade);
+    }
+  }
+
   /** `'learn'` plays a learning-path level (`levelIndex`, else the selected one): a fixed set of
       rounds over the chords unlocked so far (no slash bass), scored at the end to pass the level. */
-  function start(mode: 'normal' | 'weak' | 'learn' = 'normal', levelIndex?: number) {
+  async function start(mode: 'normal' | 'weak' | 'learn' = 'normal', levelIndex?: number) {
     const weak = mode === 'weak';
     const learnLevel = mode === 'learn' ? (levelIndex ?? learn.selected) : null;
     if (mode !== 'learn') setLastMode(mode);
@@ -364,9 +492,28 @@ function GuessTheChordScreen() {
       return;
     }
     setError(null);
+    setMicFailed(false);
     setSummary(null);
     if (intervalRef.current) clearInterval(intervalRef.current);
     clearPlayback();
+    inputRef.current?.stop();
+    inputRef.current = null;
+    singingRef.current = singing;
+
+    if (singing) {
+      try {
+        const input = await startAudioInput((frame) => handleFrame(frame.freq), () => cfgRef.current.silenceRms);
+        if (!mountedRef.current) {
+          input.stop();
+          return;
+        }
+        inputRef.current = input;
+      } catch {
+        setError("Couldn't open the mic. Check that microphone access is allowed, or switch to Name it.");
+        setMicFailed(true);
+        return;
+      }
+    }
 
     const slashProbability = slashChance / 100;
     const drilling = weak || learnLevel !== null ? true : drillMode;
@@ -378,7 +525,22 @@ function GuessTheChordScreen() {
         ? shuffled(drillQueueForPool(register.lowMidi, register.highMidi, pool, slashProbability))
         : [];
 
-    sessionRef.current = { total: drilling ? queue.length : roundCount, index: 0, round: null, best: null, results: [], rounds: [], answers: [], queue };
+    sessionRef.current = {
+      total: drilling ? queue.length : roundCount,
+      index: 0,
+      round: null,
+      best: null,
+      results: [],
+      rounds: [],
+      answers: [],
+      queue,
+      sung: 0,
+      wrong: false,
+      lastHitPc: null,
+      listenFrom: 0,
+      stable: 0,
+      last: null,
+    };
     // eslint-disable-next-line react-hooks/purity -- only reached from a button press, never during render (same as web)
     sessionStartRef.current = Date.now();
     setSessionStartedAt(sessionStartRef.current);
@@ -445,13 +607,23 @@ function GuessTheChordScreen() {
         setProgress(drilling && learnLevel === null ? { index: session.index, total: session.index + session.queue.length } : { index: session.index, total: session.total });
       }
       const next = drilling && session ? session.queue.shift()! : randomChordRound(register.lowMidi, register.highMidi, pool, slashProbability);
-      if (session) session.round = next;
+      if (session) {
+        session.round = next;
+        session.sung = 0;
+        session.wrong = false;
+        session.lastHitPc = null;
+        session.listenFrom = 0;
+        session.stable = 0;
+        session.last = null;
+      }
+      setSungCount(0);
+      setHeard(null);
       roundSeedRef.current++;
       setRoundSeed(roundSeedRef.current);
       setNoteTimer({ startedAt: Date.now(), durationMs: seconds * 1000 });
       setRound(next);
       setTimedOut(false);
-      setTypedValue(giveRoot ? pcLabel(next.rootPc, accidentalStyle, roundSeedRef.current) : '');
+      setTypedValue(giveRoot && !singing ? pcLabel(next.rootPc, accidentalStyle, roundSeedRef.current) : '');
       playChordSound(next.notes);
     };
 
@@ -461,7 +633,8 @@ function GuessTheChordScreen() {
     };
     skipRef.current = () => {
       advance();
-      if (sessionRef.current) {
+      // Sing it has no time limit: singing takes as long as it takes.
+      if (sessionRef.current && !singing) {
         if (intervalRef.current) clearInterval(intervalRef.current);
         intervalRef.current = setInterval(onTimeUp, seconds * 1000);
       }
@@ -470,7 +643,7 @@ function GuessTheChordScreen() {
     advance();
     setRunning(true);
     setActiveLevel(learnLevel);
-    intervalRef.current = setInterval(onTimeUp, seconds * 1000);
+    if (!singing) intervalRef.current = setInterval(onTimeUp, seconds * 1000);
   }
 
   const score = summary ? scoreOf(summary.results) : 0;
@@ -499,7 +672,9 @@ function GuessTheChordScreen() {
   const typedParsed = round && !status ? parseChordInput(typed) : null;
   const typedParts = typedParsed ? formatChordParts(typedParsed) : null;
   const typedPreview = typedParts ? `${noteGlyphs(typedParts.root)}${typedParts.quality}${typedParts.bass ? `/${noteGlyphs(typedParts.bass)}` : ''}` : null;
-  const mainLabel = !round ? '?' : (revealedText ?? typedPreview ?? (typed ? typed : '?'));
+  const mainLabel = !round ? '?' : singing ? (revealedText ?? '?') : (revealedText ?? typedPreview ?? (typed ? typed : '?'));
+  // Sing it: the chord's notes spelled from its root, bottom to top (the slots, then the reveal).
+  const spelledNotes = singing && round ? spelledChordAnswer(round, accidentalStyle, roundSeed).notes : null;
   const glow = running && status === 'correct' ? GRADE_COLOR.correct : null;
   const answering = running && !!round && !status;
   const showingSummary = summary !== null && !running;
@@ -519,6 +694,72 @@ function GuessTheChordScreen() {
   // quiet Stop above it; results bring their own Try again. The chips hide while a session runs.
   const chipList = (
     <>
+      <SettingChip Icon={singing ? MicrophoneIcon : ChordIcon} label="Answer" value={singing ? 'Sing it' : 'Name it'}>
+        <Field
+          label="Answer"
+          hint="Name it: type the chord's symbol. Sing it: sing its notes back from the bottom up, and the mic checks each one (any octave). No time limit when singing."
+        >
+          <Segmented
+            label="Answer"
+            value={answerBy}
+            onChange={(v) => updateSettings({ answerBy: v })}
+            options={[
+              { value: 'name', label: 'Name it' },
+              { value: 'sing', label: 'Sing it' },
+            ]}
+          />
+        </Field>
+        {singing ? (
+          <>
+            <SwitchRow
+              label="Listen while it plays"
+              checked={listenWhilePlaying}
+              onChange={(v) => updateSettings({ listenWhilePlaying: v })}
+              hint="Lets you sing along while the chord is still sounding. Use headphones, or the mic hears the piano. Off, the mic waits until the chord has finished."
+            />
+            <SheetDivider title="Advanced" />
+            <SliderField
+              label="Tuning tolerance"
+              value={toleranceCents}
+              unit="¢"
+              min={10}
+              max={100}
+              step={5}
+              onChange={(v) => updateSettings({ toleranceCents: v })}
+              hint="How far off pitch still counts as the right note."
+            />
+            <SliderField
+              label="Note hold time"
+              value={holdMs}
+              unit=" ms"
+              min={60}
+              max={600}
+              step={30}
+              onChange={(v) => updateSettings({ holdMs: v })}
+              hint="How long a pitch has to stay steady before it counts, so sliding into a note isn't graded on the way."
+            />
+            <Field label="Input sensitivity" hint="How quiet a sound can be before it's treated as silence. Lower it in a noisy room.">
+              <PillChoice
+                label="Input sensitivity"
+                value={sensitivity}
+                options={Object.entries(SENSITIVITY).map(([value, { label }]) => ({ value, label }))}
+                onChange={(v) => updateSettings({ sensitivity: v })}
+              />
+            </Field>
+            <SheetButton
+              label="Reset advanced settings"
+              onPress={() =>
+                updateSettings({
+                  toleranceCents: DEFAULT_SETTINGS.toleranceCents,
+                  holdMs: DEFAULT_SETTINGS.holdMs,
+                  sensitivity: DEFAULT_SETTINGS.sensitivity,
+                })
+              }
+            />
+          </>
+        ) : null}
+      </SettingChip>
+
       {!learnMode ? (
         <SettingChip Icon={ChordIcon} label="Chords" value={`${pool.length} of ${CHORD_QUALITIES.length}`}>
           <PoolHeader
@@ -559,12 +800,14 @@ function GuessTheChordScreen() {
             onChange={(v) => updateSettings({ slashChance: v })}
             hint="How often a round adds a bass note that isn't the root — anywhere from a normal inversion to a genuinely weird, unrelated bass note."
           />
-          <SwitchRow
-            label="Give the root"
-            checked={giveRoot}
-            onChange={(v) => updateSettings({ giveRoot: v })}
-            hint="Pre-fills the answer with the chord's root, so it's about the quality and slash bass. Off makes the whole chord — root included — something you have to work out."
-          />
+          {!singing ? (
+            <SwitchRow
+              label="Give the root"
+              checked={giveRoot}
+              onChange={(v) => updateSettings({ giveRoot: v })}
+              hint="Pre-fills the answer with the chord's root, so it's about the quality and slash bass. Off makes the whole chord — root included — something you have to work out."
+            />
+          ) : null}
           <SwitchRow
             label="Drill every chord"
             checked={drillMode}
@@ -677,7 +920,7 @@ function GuessTheChordScreen() {
               shedLabel="Shed weak chords"
               emptyText="No struggles tracked yet — a wrong answer adds it here."
               running={running}
-              onShed={() => start('weak')}
+              onShed={() => void start('weak')}
               onClear={() => {
                 chordStatsRef.current = {};
                 updateSettings({ chordStats: {} });
@@ -687,7 +930,16 @@ function GuessTheChordScreen() {
         ) : null
       }
       footer={
-        running && round ? (
+        running && round && singing ? (
+          <View className="flex-row flex-wrap justify-center gap-2 px-4 pt-2">
+            <Button label="Replay" kind="secondary" Icon={PlayIcon} onPress={() => playChordSound(round.notes)} />
+            {status ? (
+              <Button label="Next" onPress={() => skipRef.current?.()} />
+            ) : (
+              <Button label="I give up" kind="secondary" onPress={giveUpSinging} />
+            )}
+          </View>
+        ) : running && round ? (
           <AnswerKeyboardSlot active={answering}>
             {/* How to type a symbol, beside the keyboard, in the first round only. */}
             {progress?.index === 1 ? (
@@ -710,7 +962,7 @@ function GuessTheChordScreen() {
           <BigButton
             label={running ? 'Stop' : learnMode ? `Start level ${learn.selected + 1}` : 'Start'}
             secondary={running}
-            onPress={running ? endSession : () => start(learnMode ? 'learn' : 'normal')}
+            onPress={running ? endSession : () => void start(learnMode ? 'learn' : 'normal')}
           />
         ) : null
       }
@@ -719,7 +971,7 @@ function GuessTheChordScreen() {
 
 
       {learnMode && !running ? (
-        <LearningPath track="chord" progress={learn.progress} selected={learn.selected} onSelect={learn.select} onStart={() => start('learn')} />
+        <LearningPath track="chord" progress={learn.progress} selected={learn.selected} onSelect={learn.select} onStart={() => void start('learn')} />
       ) : showingSummary && summary ? (
         <ResultsPanel
           score={score}
@@ -727,13 +979,14 @@ function GuessTheChordScreen() {
           elapsed={lastElapsedMs}
           bestMs={bestMs}
           isNewBest={isNewBest}
-          grades={(['correct', 'incorrect'] as const).map((g) => ({ grade: g, count: tally(g) }))}
+          // Half credit only comes from singing (a wrong note held on the way).
+          grades={(tally('partial') ? (['correct', 'partial', 'incorrect'] as const) : (['correct', 'incorrect'] as const)).map((g) => ({ grade: g, count: tally(g) }))}
           tags={summary.rounds.map((r, i) => ({
             label:
               summary.results[i] === 'incorrect' && summary.answers[i] ? `${revealedLabel(r, i)} · you: ${summary.answers[i]}` : revealedLabel(r, i),
             grade: summary.results[i],
           }))}
-          onAgain={() => start(lastMode)}
+          onAgain={() => void start(lastMode)}
           onClose={() => setSummary(null)}
         />
       ) : (
@@ -743,7 +996,8 @@ function GuessTheChordScreen() {
               Level {activeLevel + 1} · {learn.levels[activeLevel].title} · {cumulativeItems('chord', activeLevel).length} chords in play
             </LevelLabel>
           ) : null}
-          <QuizRing size={running ? 144 : IDLE_RING} running={running} timer={noteTimer}>
+          {/* Singing has no answer timer, so the ring only counts down the pause after a round. */}
+          <QuizRing size={running ? 144 : IDLE_RING} running={running} timer={singing && !status ? null : noteTimer}>
             {running ? (
               <Text
                 numberOfLines={1}
@@ -758,9 +1012,21 @@ function GuessTheChordScreen() {
               <IdleStatus history={history} />
             )}
           </QuizRing>
-          {!running && !history.length ? <IdleHint>You&apos;ll hear a chord, then type its symbol.</IdleHint> : null}
+          {!running && !history.length ? (
+            <IdleHint>{singing ? "You'll hear a chord, then sing its notes from the bottom up." : "You'll hear a chord, then type its symbol."}</IdleHint>
+          ) : null}
 
-          {running && round ? (
+          {running && round && singing && spelledNotes ? (
+            <SingBack
+              notes={spelledNotes.map((n) => noteGlyphs(pitchName(n)))}
+              sung={sungCount}
+              done={!!status}
+              waiting={chordSounding}
+              heard={heard}
+              revealed={revealNotes ? spelledNotes.map(noteGlyphs).join(' · ') : null}
+              timer={noteTimer}
+            />
+          ) : running && round ? (
             <>
               <View className="items-center">
                 <FeedbackLine>
@@ -802,9 +1068,22 @@ function GuessTheChordScreen() {
       )}
 
       {error ? (
-        <Text className="font-ui text-center text-sm" style={{ color: colors.danger }}>
-          {error}
-        </Text>
+        <View className="items-center gap-2">
+          <Text className="font-ui text-center text-sm" style={{ color: colors.danger }}>
+            {error}
+          </Text>
+          {micFailed && singing && !running ? (
+            <Button
+              label="Use Name it instead"
+              kind="secondary"
+              onPress={() => {
+                updateSettings({ answerBy: 'name' });
+                setError(null);
+                setMicFailed(false);
+              }}
+            />
+          ) : null}
+        </View>
       ) : null}
 
 
@@ -813,12 +1092,83 @@ function GuessTheChordScreen() {
         <LevelComplete
           result={learn.result}
           instrument={toneId}
-          onNext={() => start('learn', learn.result!.levelNumber)}
-          onRetry={() => start('learn', learn.result!.levelNumber - 1)}
+          onNext={() => void start('learn', learn.result!.levelNumber)}
+          onRetry={() => void start('learn', learn.result!.levelNumber - 1)}
           onClose={learn.clearResult}
         />
       ) : null}
     </ToolScreen>
+  );
+}
+
+/** Sing it: a slot per note of the chord, bottom to top. Each fills with its name once it's sung;
+    the one to sing next is outlined. Above them what to do (or the notes, once revealed), under
+    them what the mic hears, or the countdown to the next chord. */
+function SingBack({
+  notes,
+  sung,
+  done,
+  waiting,
+  heard,
+  revealed,
+  timer,
+}: {
+  notes: string[];
+  sung: number;
+  done: boolean;
+  waiting: boolean;
+  heard: { text: string; wrong: boolean } | null;
+  revealed: string | null;
+  timer: { startedAt: number; durationMs: number };
+}) {
+  const { colors } = useAppTheme();
+  const GRADE_COLOR = useGradeColors();
+  return (
+    <View className="w-full items-center gap-3">
+      <FeedbackLine>
+        <MutedText className="tabular-nums">
+          {done ? (revealed ?? '') : waiting ? 'Listening after the chord…' : `Sing note ${Math.min(sung + 1, notes.length)} of ${notes.length}, from the bottom up`}
+        </MutedText>
+      </FeedbackLine>
+      <View accessibilityLabel="The chord's notes, bottom to top" className="flex-row flex-wrap justify-center gap-2">
+        {notes.map((name, i) => {
+          const hit = i < sung;
+          const current = !done && i === sung;
+          return (
+            <View
+              key={i}
+              accessibilityLabel={hit ? `Note ${i + 1}: ${name}, sung` : current ? `Note ${i + 1}: sing it next` : `Note ${i + 1}`}
+              className="h-12 min-w-12 items-center justify-center rounded-lg px-2"
+              style={{
+                backgroundColor: hit ? withAlpha(GRADE_COLOR.correct, 0.15) : withAlpha(colors.foreground, 0.06),
+                borderWidth: 2,
+                borderColor: current ? colors.accent : 'transparent',
+              }}
+            >
+              <Text className="font-ui-semibold text-lg font-semibold tabular-nums" style={{ color: hit ? GRADE_COLOR.correct : colors.muted }}>
+                {hit || done ? name : current ? '?' : '·'}
+              </Text>
+            </View>
+          );
+        })}
+      </View>
+      <View className="h-6 flex-row items-center justify-center">
+        {done ? (
+          <>
+            <MutedText>Next chord in </MutedText>
+            <CountdownLabel active startedAt={timer.startedAt} durationMs={timer.durationMs} />
+          </>
+        ) : (
+          <Text
+            numberOfLines={1}
+            className="font-ui text-center text-sm tabular-nums"
+            style={{ color: heard?.wrong && !waiting ? GRADE_COLOR.incorrect : colors.muted }}
+          >
+            {waiting ? ' ' : heard ? (heard.wrong ? `Heard ${heard.text}, not it` : `Heard ${heard.text}`) : 'Listening…'}
+          </Text>
+        )}
+      </View>
+    </View>
   );
 }
 

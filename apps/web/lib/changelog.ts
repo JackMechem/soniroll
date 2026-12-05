@@ -33,6 +33,46 @@ export const CHANGE_KINDS: { kind: ChangeKind; label: string }[] = [
 
 export const RELEASES: Release[] = [
   {
+    version: "0.10.20",
+    date: "2026-12-05",
+    title: "Tempo Meter, random meters and a band for Jam Practice",
+    summary: "A new tool that tells you what tempo you're really playing, plus five of your feedback reports, on the website, the desktop app and the phone.",
+    changes: [
+      {
+        kind: "new",
+        text: "**Tempo Meter**: play anything — drums, bass, piano, horns, guitar or voice — and see the tempo you're at as it changes, with a graph, your average and range, and how far off a target tempo you are. Record a take to play it back with its tempo from start to end.",
+      },
+      {
+        kind: "new",
+        text: "**Metronome: Random meters**: the time signature changes every few bars to one picked from the ones you choose, and the next one shows a bar ahead.",
+      },
+      {
+        kind: "new",
+        text: "**Jam Practice: the chart and a backing track**: see the picked tune's chord chart in the picked key, and have the Rhythm Section band count you off and play it at the picked tempo.",
+      },
+      { kind: "new", text: "**Guess the Chord: sing it**: answer by singing the chord's notes from the bottom up." },
+      { kind: "new", text: "**Note Trainer: notes on a staff**: show the note as its name, on a staff, or both, in the clef for your instrument." },
+      { kind: "fixed", text: "On a phone, the menu button is there when a page is open in the side view (a routine, for example)." },
+      { kind: "fixed", text: "Slow Downer on Firefox: the sound starts with the playhead instead of a moment after it." },
+    ],
+  },
+  {
+    version: "0.10.19",
+    date: "2026-11-30",
+    title: "Ready to share",
+    summary: "Clearer error messages, safer sharing and uploads, and broken links that explain themselves.",
+    changes: [
+      { kind: "fixed", text: "Error messages say what went wrong (like **your online storage is full**) instead of just \"Server Error\"." },
+      { kind: "fixed", text: "A broken or cut-off link to a chart, recording, post or lesson shows \"not found\" instead of an error page." },
+      { kind: "fixed", text: "Deleting your account now also deletes your chord charts, chart folders and saved Practice Timer sessions." },
+      { kind: "fixed", text: "Followers and Following lists no longer show the names of people whose profile is private." },
+      { kind: "fixed", text: "Your files and scores can only be opened through a shared Shed Note if you put them in it yourself." },
+      { kind: "improved", text: "Profile pictures, banners, lesson files and hand-ins count towards your online storage like other uploads, and profile images must be pictures of up to 10 MB." },
+      { kind: "improved", text: "Confirmation codes stop working after five wrong tries." },
+      { kind: "improved", text: "Lesson invites and offered times can be emailed up to 20 times an hour and 50 a day; past that, copy the link and send it yourself." },
+    ],
+  },
+  {
     version: "0.10.18",
     date: "2026-11-23",
     title: "A real PDF editor, sections, and Back and Forward everywhere",

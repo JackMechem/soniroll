@@ -1,4 +1,4 @@
-import { v } from "convex/values";
+import { ConvexError, v } from "convex/values";
 import { communityHidden } from "./lib/site";
 import { getAuthUserId } from "@convex-dev/auth/server";
 import { mutation, query } from "./_generated/server";
@@ -12,9 +12,9 @@ export const share = mutation({
   args: { routineId: v.string(), routine: v.any() },
   handler: async (ctx, { routineId, routine }) => {
     const userId = await getAuthUserId(ctx);
-    if (!userId) throw new Error("Sign in to share a routine by link.");
+    if (!userId) throw new ConvexError("Sign in to share a routine by link.");
     const clean = cleanPublicRoutine(routine);
-    if (!clean) throw new Error("That routine couldn't be read.");
+    if (!clean) throw new ConvexError("That routine couldn't be read.");
     const existing = await ctx.db
       .query("sharedRoutines")
       .withIndex("by_user_routine", (q) => q.eq("userId", userId).eq("routineId", routineId))

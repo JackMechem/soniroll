@@ -1,4 +1,4 @@
-import { v } from "convex/values";
+import { ConvexError, v } from "convex/values";
 import type { Doc, Id } from "./_generated/dataModel";
 import { internalMutation, internalQuery, type MutationCtx, type QueryCtx } from "./_generated/server";
 import { addWorkLink, ensureNumbers } from "./feedback";
@@ -85,7 +85,7 @@ export const applyLocal = internalMutation({
   handler: async (ctx, { op }) => {
     if (op.op === "number") return ensureNumbers(ctx);
     const row = await rowById(ctx, op.id);
-    if (!row) throw new Error("That feedback is gone.");
+    if (!row) throw new ConvexError("That feedback is gone.");
     const now = Date.now();
     switch (op.op) {
       case "status":
@@ -97,7 +97,7 @@ export const applyLocal = internalMutation({
         return ctx.db.delete(row._id);
       case "addLink": {
         const parsed = parseWorkRef(op.input, (op.title ?? "").trim().slice(0, 200));
-        if (!parsed) throw new Error("Paste a commit hash, a PR number like #12, or a GitHub commit or pull request link.");
+        if (!parsed) throw new ConvexError("Paste a commit hash, a PR number like #12, or a GitHub commit or pull request link.");
         return addWorkLink(ctx, row, { ...parsed, at: now });
       }
       case "removeLink":

@@ -163,6 +163,14 @@ export const NAV_LINKS_DATA: NavLinkInfo[] = [
     category: "Time & rhythm",
   },
   {
+    href: "/tempo-meter",
+    label: "Tempo Meter",
+    description:
+      "Listens while you play, on any instrument, and shows the tempo you're at as it changes, with a graph. Record a take to look back at it.",
+    blurb: "See what tempo you're really playing",
+    category: "Time & rhythm",
+  },
+  {
     href: "/tuner",
     label: "Tuner",
     description: "Tune by ear or by mic with a tone generator, for strings, brass and reeds.",

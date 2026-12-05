@@ -11,6 +11,7 @@ import PageBar from "@/components/PageBar";
 import { CapIcon, PersonBadge, btnPrimary, btnSecondary } from "@/components/lessons/parts";
 import { SignInButtons } from "@/components/practicelog/ShedLogGate";
 import { CheckIcon } from "@/components/tools";
+import { errorMessage } from "@jam-practice/core/errorMessage";
 
 /**
  * An invite link (`/lessons/join?invite=`): who it's from and what joining means; signed out, sign
@@ -32,7 +33,7 @@ export default function JoinPage({ code }: { code: string }) {
       const id = await join({ code });
       router.push(`/lessons/teacher?id=${id}`);
     } catch (e) {
-      setError(e instanceof Error ? e.message.replace(/^[\s\S]*Uncaught Error: /, "").split("\n")[0] : "Couldn't join.");
+      setError(errorMessage(e, "Couldn't join."));
       setBusy(false);
     }
   }

@@ -69,6 +69,7 @@ import DownloadPage from "@/components/download/DownloadPage";
 import Syncopation from "@/components/Syncopation";
 import TempoTrainer from "@/components/TempoTrainer";
 import TimeTest from "@/components/TimeTest";
+import TempoMeter from "@/components/TempoMeter";
 import TuneHub from "@/components/TuneHub";
 import Tuner from "@/components/Tuner";
 import NativeAudioChip from "./NativeAudioChip";
@@ -123,6 +124,7 @@ const ROUTES: Route[] = [
   { path: "/practice-timer", render: () => <NativeTool><PracticeTimer /></NativeTool> },
   { path: "/random-metric-modulation", render: () => <NativeTool><RandomMetricModulation /></NativeTool> },
   { path: "/tempo-trainer", render: () => <NativeTool><TempoTrainer /></NativeTool> },
+  { path: "/tempo-meter", render: () => <NativeTool><TempoMeter /></NativeTool> },
   { path: "/random-sticking-warmup", render: () => <NativeTool><StickControl /></NativeTool> },
   { path: "/syncopation", render: () => <NativeTool><Syncopation /></NativeTool> },
   { path: "/time-test", render: () => <NativeTool><TimeTest /></NativeTool> },

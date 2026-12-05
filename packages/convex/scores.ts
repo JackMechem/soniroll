@@ -1,4 +1,4 @@
-import { v } from "convex/values";
+import { ConvexError, v } from "convex/values";
 import { getAuthUserId } from "@convex-dev/auth/server";
 import type { Id } from "./_generated/dataModel";
 import { mutation, query, type MutationCtx, type QueryCtx } from "./_generated/server";
@@ -18,22 +18,22 @@ const MAX_JSON = 700_000;
 
 async function me(ctx: QueryCtx | MutationCtx) {
   const userId = await getAuthUserId(ctx);
-  if (!userId) throw new Error("Sign in to save scores to your account.");
+  if (!userId) throw new ConvexError("Sign in to save scores to your account.");
   return userId;
 }
 
 async function own(ctx: QueryCtx | MutationCtx, userId: Id<"users">, id: Id<"scores">) {
   const row = await ctx.db.get(id);
-  if (!row || row.userId !== userId) throw new Error("That score isn't there any more.");
+  if (!row || row.userId !== userId) throw new ConvexError("That score isn't there any more.");
   return row;
 }
 
 function prepare(raw: unknown) {
   const data = raw as { title?: unknown; measures?: unknown; timeSignature?: unknown } | null;
   if (!data || typeof data !== "object" || !Array.isArray(data.measures) || !data.measures.length || data.measures.length > 4000 || typeof data.timeSignature !== "object") {
-    throw new Error("That isn't a score.");
+    throw new ConvexError("That isn't a score.");
   }
-  if (JSON.stringify(data).length > MAX_JSON) throw new Error("That score is too long to save.");
+  if (JSON.stringify(data).length > MAX_JSON) throw new ConvexError("That score is too long to save.");
   const title = typeof data.title === "string" ? data.title.trim().slice(0, 200) : "";
   return { data, title: title || "Untitled score", measureCount: data.measures.length };
 }
@@ -72,8 +72,8 @@ export async function sharedInLesson(ctx: QueryCtx, userId: Id<"users">, ownerId
 }
 
 /** Whether a score (or file) is shown in a Shed Note that the viewer can see (shared with them, or
-    by its link) and that its owner can edit: their own note, or one shared with them to edit (a
-    picture someone pasted into your note is theirs). */
+    by its link) and that its owner put there: their own note, or one shared with them to edit that
+    they added it to themselves (`editorItems`; a picture someone pasted into your note is theirs). */
 export async function sharedInNote(ctx: QueryCtx, userId: Id<"users"> | null, ownerId: Id<"users">, scoreId: string, noteId?: string, token?: string) {
   let note = null;
   if (token) {
@@ -94,7 +94,10 @@ export async function sharedInNote(ctx: QueryCtx, userId: Id<"users"> | null, ow
     if (note && !(await noteAccess(ctx, note, userId))) return false;
   }
   if (!note || !note.body.includes(scoreId)) return false;
-  return note.userId === ownerId || (await noteAccess(ctx, note, ownerId)) === "write";
+  if (note.userId === ownerId) return true;
+  // Someone else's item: only if they put it there themselves while they could edit the note.
+  if (!note.editorItems?.some((e) => e.userId === ownerId && e.needle === scoreId)) return false;
+  return (await noteAccess(ctx, note, ownerId)) === "write";
 }
 
 /** One score with its music; null when it's gone or you can't see it. Yours; or someone else's
@@ -123,7 +126,7 @@ export const create = mutation({
   handler: async (ctx, args) => {
     const userId = await me(ctx);
     const count = (await ctx.db.query("scores").withIndex("by_user", (q) => q.eq("userId", userId)).take(MAX_SCORES + 1)).length;
-    if (count >= MAX_SCORES) throw new Error("You've reached the most scores an account can hold.");
+    if (count >= MAX_SCORES) throw new ConvexError("You've reached the most scores an account can hold.");
     const now = Date.now();
     const id = await ctx.db.insert("scores", { userId, ...prepare(args.data), createdAt: now, updatedAt: now });
     return id as string;

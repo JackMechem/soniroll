@@ -59,7 +59,8 @@ import { findPane } from "@/lib/tilingLayout";
 import { canShowInPane } from "@/lib/toolRegistry";
 import { useFavorites } from "@/lib/useFavorites";
 import { useIsDesktop } from "@/lib/useIsDesktop";
-import { navigateMain, openBeside, useTilingState } from "@/lib/useTilingLayout";
+import { closePane, getTilingState, navigateMain, openBeside, useTilingState } from "@/lib/useTilingLayout";
+import { OPEN_PHONE_MENU_EVENT } from "@/lib/phoneMenu";
 import ContextMenu, { type MenuState } from "@/components/ContextMenu";
 import { isLibraryPath, pageNameFor } from "@/components/pageNames";
 import PhoneTabsButton, { openTabsSheet } from "@/components/tabs/PhoneTabs";
@@ -768,6 +769,20 @@ export default function Sidebar() {
   if (menuOpenOn !== null && menuOpenOn !== currentPath) setMenuOpenOn(null);
   const mobileOpen = menuOpenOn !== null;
   const setMobileOpen = (open: boolean) => setMenuOpenOn(open ? currentPath : null);
+  // On a phone the side view covers the page and its top bar, and has a ☰ of its own: the menu
+  // then opens over it (z above the side view's 65). The tabs sheet and the theme dialog sit below
+  // the side view, so choosing them closes it first.
+  const tiling = useTilingState();
+  const phoneSideOpen = !useIsDesktop() && !!tiling.layout.float;
+  const leaveSide = () => {
+    const side = getTilingState().layout.float;
+    if (phoneSideOpen && side) closePane(side.leaf.id);
+  };
+  useEffect(() => {
+    const open = () => setMenuOpenOn(currentPath);
+    window.addEventListener(OPEN_PHONE_MENU_EVENT, open);
+    return () => window.removeEventListener(OPEN_PHONE_MENU_EVENT, open);
+  }, [currentPath]);
   const [site] = useSiteSettings();
   // Signed in, the theme lives on the Settings page; signed out, it's the theme dialog.
   const { isAuthenticated } = useConvexAuth();
@@ -910,7 +925,7 @@ export default function Sidebar() {
       </header>
 
       {mobileOpen && (
-        <div className="fixed inset-0 z-40 flex flex-col bg-surface px-4 pb-[calc(env(safe-area-inset-bottom)+1rem)] pt-[calc(env(safe-area-inset-top)+0.75rem)] lg:hidden">
+        <div className={`fixed inset-0 ${phoneSideOpen ? "z-[66]" : "z-40"} flex flex-col bg-surface px-4 pb-[calc(env(safe-area-inset-bottom)+1rem)] pt-[calc(env(safe-area-inset-top)+0.75rem)] lg:hidden`}>
           <div className="mb-6 flex items-center justify-between gap-1">
             <div className="min-w-0">
               <Link
@@ -947,6 +962,7 @@ export default function Sidebar() {
                       label="Tabs"
                       onSelect={() => {
                         setMobileOpen(false);
+                        leaveSide();
                         openTabsSheet();
                         close();
                       }}
@@ -1065,6 +1081,7 @@ export default function Sidebar() {
               signedIn={isAuthenticated}
               onOpenTheme={() => {
                 setMobileOpen(false);
+                leaveSide();
                 setThemeOpen(true);
               }}
               onNavigate={() => setMobileOpen(false)}

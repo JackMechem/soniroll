@@ -1,3 +1,5 @@
+import { safeEqual } from "./safeEqual";
+
 /**
  * Tying feedback to work on GitHub: FB-<number> in a commit message or a pull request links it to
  * that feedback; "fixes FB-12" (also fix/fixed/closes/resolves) marks it done once it reaches main.
@@ -45,9 +47,5 @@ export async function validSignature(secret: string, body: string, header: strin
   const key = await crypto.subtle.importKey("raw", new TextEncoder().encode(secret), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
   const sig = new Uint8Array(await crypto.subtle.sign("HMAC", key, new TextEncoder().encode(body)));
   const expected = [...sig].map((b) => b.toString(16).padStart(2, "0")).join("");
-  const got = header.slice(7);
-  if (got.length !== expected.length) return false;
-  let diff = 0;
-  for (let i = 0; i < got.length; i++) diff |= got.charCodeAt(i) ^ expected.charCodeAt(i);
-  return diff === 0;
+  return safeEqual(header.slice(7), expected);
 }

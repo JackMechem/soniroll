@@ -258,3 +258,42 @@ playing beat, struck through when muted); subdivision ticks have no number and l
 bottoms. The segments' fixed heights for macOS WebKit (FB-20/21) are untouched. Verified: headless
 Chromium at 390 dark on /metronome and /random-metric-modulation, light on the landing demo (with
 eighth-note ticks). Not verified: the macOS desktop app.
+
+### Metronome: Random meters (FB-34, 2026-12-05)
+
+A third meter mode, **Random** (One meter / Changing / Random; "Changing meters" was shortened to
+"Changing" so the three fit at 390). Every *N* bars (1–16, the Meters chip's stepper) the meter
+changes to one picked at random from a pool (pill toggles: 2/4–7/4, 3/8, 5/8, 6/8, 7/8, 9/8, 11/8,
+12/8; empty = all; default 3/4, 4/4, 5/4, 7/8), never the same one twice in a row. The next meter
+is picked a whole stretch ahead and shown under the beats ("Now 5/4 → Next 7/8 · in 3 bars", which
+turns into an accent "Next bar" on the last bar). Settings: `randomMeters`, `randomPool`,
+`randomBars`; `setMeterMode` writes both mode flags.
+- Pure helpers in `lib/randomMeters.ts` (`pickMeter`, `randomPool`, `randomMeterAccents`: downbeat
+  accented; in 6/8, 9/8, 12/8 the start of each group of three normal and the rest soft).
+- `lib/metronomeEngine.ts`: `updateMetronomeRandom` (pre-picks the current and next meter while
+  stopped, notifying only when a pick changed), `advanceRandom()` at the bar line, and the
+  snapshot's `randomMeter` / `randomNext` / `randomBarsLeft`. Random mode wins in
+  `getSettingsForTick`; the tempo is kept per beat unit (a quarter at 120 makes an eighth at 240).
+  Stop moves the shown next meter into the current one. Accents can't be tapped in random mode.
+- Verified in headless Chromium (390 and 1440, light and dark): the mode, the chip, the next-meter
+  line counting down and switching. Not heard (muted).
+
+### Jam Practice: the chart and a backing track (FB-40, 2026-12-05)
+
+A "Chart & backing" chip with two switches:
+- **Show the chart**: the picked tune's chord chart in the picked key, under the beats. The chart is
+  the one linked to the tune (`tuneChartIds(tune)[0]`), else one in your library with the same
+  title (compared lower case, letters and digits only, without a leading "The"). `TuneChart` in
+  `JamPractice.tsx` is only mounted when it's wanted, so the chart library isn't loaded otherwise.
+- **Play a backing track**: instead of the click count-off, Rhythm Section's band counts off (the
+  Jam Practice count-off length, `countInBars` on the engine; each count-in bar's first beat
+  louder) and plays the chart at the picked tempo, until Stop / Esc / another pick. It's the
+  saved Rhythm Section style, bass, chords, drums and mix (`lib/rhythmSectionSettings.ts` now holds
+  those settings' types, keys and defaults, moved out of `RhythmSection.tsx`), built into engine
+  options by `lib/backingTrack.ts`. Always the Computer on bass: your own bass players need their
+  transcriptions loaded, which only Rhythm Section does. A pick's nonce (`requestNonceRef`) stops a
+  band that finishes loading after Stop or a new pick. No chart, or sounds that fail to load: the
+  usual click count-off, with a line saying why.
+- Verified headless (signed out, a seeded chart and two tunes): chart transposed G- → A-, the bar
+  highlight and status moving, the no-chart fallback, 390 dark and 1440 light, no console errors.
+  Not heard; not tried signed in or with a chart linked on a tune.

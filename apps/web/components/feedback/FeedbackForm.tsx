@@ -8,6 +8,7 @@ import { api } from "@jam-practice/convex/_generated/api";
 import type { Id } from "@jam-practice/convex/_generated/dataModel";
 import { BugIcon, CheckIcon, CloseIcon, FeedbackIcon, FlagIcon, SparkIcon } from "@/components/tools";
 import { useSiteStatus } from "@/lib/useSiteStatus";
+import { errorMessage } from "@jam-practice/core/errorMessage";
 
 export type FeedbackKind = "bug" | "feature" | "other" | "report";
 export type FeedbackTarget = { type: "post" | "profile"; id: string; label: string };
@@ -91,7 +92,7 @@ export default function FeedbackForm({
       setSentNumber(result?.number ?? null);
       setSent(true);
     } catch (err) {
-      setError(err instanceof Error ? err.message.replace(/^[\s\S]*Uncaught Error: /, "").split("\n")[0] : "Couldn't send that.");
+      setError(errorMessage(err, "Couldn't send that."));
     } finally {
       setBusy(false);
     }

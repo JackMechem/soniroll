@@ -5,6 +5,7 @@ import LoadingSpinner from "@/components/LoadingSpinner";
 import { PauseIcon, PlayIcon } from "@/components/tools";
 import { type LoadedAudio, TimelinePlayer, loadAudio } from "@/lib/recordingPlayback";
 import { formatDuration } from "@/lib/recordings";
+import { errorMessage } from "@jam-practice/core/errorMessage";
 
 /**
  * One take on its own: Play/Pause, a scrubber and the times. The file is downloaded and decoded on
@@ -57,7 +58,7 @@ export default function TakePlayer({ url, durationSec, compact = false }: { url:
       player.current = new TimelinePlayer([{ buffer: loaded.buffer, start: 0 }]);
       return player.current;
     } catch (e) {
-      setError((e as Error).message || "Couldn't load the recording.");
+      setError(errorMessage(e, "Couldn't load the recording."));
       return null;
     } finally {
       setLoading(false);

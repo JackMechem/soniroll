@@ -33,7 +33,7 @@ It's hand-maintained, separate from the auto-generated Next.js warning in `apps/
 A free collection of music practice tools for Jack (a musician and developer) and, now, friends,
 family and other musicians: about 25 tools plus a tune/chord-chart library, setlists, files, a practice
 log (the Shed Log), a Community, Lessons for teachers and students, and an admin panel. Currently
-**v0.10.18 beta** (see versioning).
+**v0.10.20 beta** (see versioning).
 
 - **Web** (`apps/web`): Next.js (App Router, a newer version with breaking changes — read
   `node_modules/next/dist/docs/` before using an unfamiliar API) + Tailwind v4, almost all client
@@ -130,6 +130,10 @@ docs/              guides/ (rules and how-tos), notes/ (feature history), archit
   prod mobile app and soniroll.com don't have new functions until then.
 - Convex Auth's Next.js middleware treats any `?code=` URL parameter as an OAuth callback (it
   signed people out). Use other names: `?token=` (password reset), `?invite=` (lessons).
+- **Throw `ConvexError`, never `Error`, for anything people should read.** Production Convex turns
+  a plain `Error` into "Server Error" (dev shows the full text, so it looks fine in testing). Show
+  errors on web/phone with `errorMessage(e, fallback)` (`@jam-practice/core/errorMessage`), never
+  `e.message`. Link-fed ids: take `v.string()` and `normalizeId`, so a mangled link is "not found".
 - Cross-user reads must re-check privacy (`isPublic`, hidden lessons, Mayday flags) on the server;
   never trust the client. Account deletion (`account.performDelete`) must cascade into every new
   table that holds a user's data or files.
@@ -334,6 +338,7 @@ Read the file(s) for an area before working on it. All are in `docs/notes/`.
 | Jam Practice, Metronome (structures, tempo note value) | `tools-jam-practice-and-metronome.md` |
 | Metric modulation, Tuner (and its takes: record, pitch graph, kept on this device), Note/Scale/Interval Trainer, Guess the Interval/Chord | `tools-trainers.md` |
 | Practice Timer | `tools-practice-timer.md` |
+| Tempo Meter (`/tempo-meter`, 2026-12-05): hears the tempo you play on any instrument (`packages/core/liveTempo.ts`: spectral-flux onsets, a gap histogram and grid fit, accent grouping), the page, takes as WAVs on the device (`lib/takeStore.ts`, shared with the Tuner), the phone port | `tempo-meter.md` |
 | Chord Charts (parser, renderer, fonts, editor, transpose, `sheddex://` links) | `tools-chord-charts.md` |
 | Random Sticking Warmup | `tools-sticking-warmup.md` |
 | Slow Downer, old Recorder, Community posts, old Home, legal pages | `tools-slow-downer-recorder-community-home.md` |
@@ -343,6 +348,7 @@ Read the file(s) for an area before working on it. All are in `docs/notes/`.
 | What was never verified (older list) | `untested.md` |
 | Git auto-commit quirk | `environment-quirk.md` |
 | Feedback, reports, admin panel, Mayday switches, analytics, launch checklist | `launch-admin-analytics.md` |
+| Launch prep (2026-11-30): route sweeps, the ConvexError change, the backend security pass (note sharing, upload limits, codes, email cap, follow lists), robots/sitemap/headers, what's left | `launch-prep-2026-11-30.md` |
 | Five UI/UX passes (2026-11-20): grades per pass, the bugs they found, what was left for Jack | `ui-passes-2026-11-20.md` |
 | Three UI/UX passes per platform (2026-11-23: web desktop, web phone, Android): scores, the sync and PDF bugs they found, what was left for Jack | `ui-passes-2026-11-23.md` |
 | UX refresh (2026-11-17): radius scale, borders vs fills, flat sidebar with coloured icons, phone top bar, tool header, decluttered dashboard/library/Shed Log | `ux-refresh.md` |

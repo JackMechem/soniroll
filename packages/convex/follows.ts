@@ -1,4 +1,4 @@
-import { v } from "convex/values";
+import { ConvexError, v } from "convex/values";
 import { getAuthUserId } from "@convex-dev/auth/server";
 import { mutation, query, QueryCtx } from "./_generated/server";
 import { Id } from "./_generated/dataModel";
@@ -43,8 +43,8 @@ export const follow = mutation({
   args: { targetUserId: v.id("users") },
   handler: async (ctx, { targetUserId }) => {
     const userId = await getAuthUserId(ctx);
-    if (!userId) throw new Error("Not signed in");
-    if (userId === targetUserId) throw new Error("Can't follow yourself.");
+    if (!userId) throw new ConvexError("Not signed in");
+    if (userId === targetUserId) throw new ConvexError("Can't follow yourself.");
     const existing = await ctx.db
       .query("follows")
       .withIndex("by_pair", (q) => q.eq("followerId", userId).eq("followingId", targetUserId))
@@ -62,7 +62,7 @@ export const unfollow = mutation({
   args: { targetUserId: v.id("users") },
   handler: async (ctx, { targetUserId }) => {
     const userId = await getAuthUserId(ctx);
-    if (!userId) throw new Error("Not signed in");
+    if (!userId) throw new ConvexError("Not signed in");
     const existing = await ctx.db
       .query("follows")
       .withIndex("by_pair", (q) => q.eq("followerId", userId).eq("followingId", targetUserId))
@@ -74,14 +74,16 @@ export const unfollow = mutation({
 /** Resolves a list of user ids down to the `{userId, username, avatarUrl}` of each — what every
     list/count in the UI actually wants to show, rather than bare user ids with no profile info to
     render. Someone with no profile row at all yet still shows up with `username: null` rather
-    than being silently filtered out, which would shrink a follow count without explaining why. */
-async function resolveProfiles(ctx: QueryCtx, userIds: Id<"users">[]) {
+    than being silently filtered out, which would shrink a follow count without explaining why.
+    A private profile (other than the caller's own) shows the same way: who they are stays private. */
+async function resolveProfiles(ctx: QueryCtx, userIds: Id<"users">[], callerId: Id<"users"> | null) {
   return Promise.all(
     userIds.map(async (userId) => {
-      const profile = await ctx.db
+      const row = await ctx.db
         .query("profiles")
         .withIndex("by_user", (q) => q.eq("userId", userId))
         .unique();
+      const profile = row && (row.isPublic || userId === callerId) ? row : null;
       const avatarUrl = profile?.avatarStorageId
         ? await ctx.storage.getUrl(profile.avatarStorageId)
         : null;
@@ -106,6 +108,7 @@ export const listFollowing = query({
     return resolveProfiles(
       ctx,
       rows.map((r) => r.followingId),
+      callerId,
     );
   },
 });
@@ -122,6 +125,7 @@ export const listFollowers = query({
     return resolveProfiles(
       ctx,
       rows.map((r) => r.followerId),
+      callerId,
     );
   },
 });

@@ -13,6 +13,9 @@ import { isStaff } from "./lib/roles";
 const KINDS = new Set(["visit", "view", "play", "time"]);
 const KEY_RE = /^(\/[a-z0-9\-\[\]]{0,40}){0,4}$|^(account|guest)$/;
 const MAX_EVENTS = 40;
+/** Different keys a day can hold per kind. The site has well under this many pages and tools; the
+    cap stops a script making endless new rows by inventing paths. */
+const MAX_KEYS_PER_DAY = 400;
 
 export const track = mutation({
   args: { events: v.array(v.object({ kind: v.string(), key: v.string(), n: v.optional(v.number()), ms: v.optional(v.number()) })) },
@@ -20,6 +23,7 @@ export const track = mutation({
     // Admins are never counted (the web app skips them too, but this doesn't depend on timing).
     if (await isStaff(ctx)) return;
     const day = new Date().toISOString().slice(0, 10);
+    const keyCounts = new Map<string, number>();
     for (const e of events.slice(0, MAX_EVENTS)) {
       const key = e.key === "" ? "/" : e.key;
       if (!KINDS.has(e.kind) || key.length > 120 || !KEY_RE.test(key)) continue;
@@ -31,7 +35,21 @@ export const track = mutation({
         .withIndex("by_day_kind_key", (q) => q.eq("day", day).eq("kind", e.kind).eq("key", key))
         .first();
       if (row) await ctx.db.patch(row._id, { n: row.n + n, ms: row.ms + ms });
-      else await ctx.db.insert("usageDaily", { day, kind: e.kind, key, n, ms });
+      else {
+        // How many keys today already has for this kind (read once per call).
+        let count = keyCounts.get(e.kind);
+        if (count === undefined) {
+          count = (
+            await ctx.db
+              .query("usageDaily")
+              .withIndex("by_day_kind_key", (q) => q.eq("day", day).eq("kind", e.kind))
+              .take(MAX_KEYS_PER_DAY)
+          ).length;
+        }
+        if (count >= MAX_KEYS_PER_DAY) continue;
+        await ctx.db.insert("usageDaily", { day, kind: e.kind, key, n, ms });
+        keyCounts.set(e.kind, count + 1);
+      }
     }
   },
 });

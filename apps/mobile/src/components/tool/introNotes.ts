@@ -17,6 +17,10 @@ export const INTRO_NOTES: Partial<Record<string, string[]>> = {
     "Once you've allowed the microphone, it starts listening as soon as the screen opens.",
     'Tap a note on the dial, or a string, to hear it. The octave tapped notes play in is under Reference & tone.',
   ],
+  '/tempo-meter': [
+    'Takes are kept on this phone only. Share one from Takes to keep it somewhere else.',
+    "Opening an audio file and picking another mic are on the website only; the phone listens through its own mic.",
+  ],
   '/slow-downer': ['On the waveform: tap to seek, drag to pan, pinch to zoom, and long-press for markers and the loop.'],
   '/time-test': [
     "Calibrate first: it plays 12 clicks through the speaker and measures your phone's delay. Stay quiet while it listens. Calibrate again from the Microphone chip.",

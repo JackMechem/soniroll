@@ -20,6 +20,7 @@ import { useDeviceUrl } from "@/lib/deviceFiles";
 import { OnOtherDevice } from "@/components/files/StorageMove";
 import { libraryHref } from "@/components/library/ui";
 import { openInToolHref } from "@/components/files/openInTool";
+import { errorMessage } from "@jam-practice/core/errorMessage";
 
 /** Where Back goes when there's no soniroll page behind this one, and where a delete lands. */
 const RECORDINGS_TAB = libraryHref("recordings");
@@ -97,7 +98,7 @@ export default function RecordingPage({ id }: { id: string }) {
       const takeId = await copyRecordingToTuner({ id: rec._id, name: rec.name, url: rec.url, durationSec: rec.durationSec });
       router.push(`/tuner?take=${encodeURIComponent(takeId)}`);
     } catch (e) {
-      setToTuner((e as Error).message || "Couldn't open it in the Tuner.");
+      setToTuner(errorMessage(e, "Couldn't open it in the Tuner."));
     }
   }
 

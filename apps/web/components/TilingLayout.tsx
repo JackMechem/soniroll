@@ -3,6 +3,7 @@
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { Fragment, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import HistoryArrows from "@/components/HistoryArrows";
+import { openPhoneMenu } from "@/lib/phoneMenu";
 import Flyout, { FlyoutItem } from "@/components/Flyout";
 import { OPEN_PALETTE_EVENT } from "@/components/CommandPalette";
 import { CrumbTrail } from "@/components/PageBar";
@@ -534,7 +535,8 @@ const iconButton =
 
 /** A pane's bar, the phone top bar's twin (3.5rem, see-through, the page scrolling under it):
     Back (inside the pane), the page's trail, its "?", then full screen, ⋮ and ×. On a phone the
-    side view's bar is Back, the trail and ⋮ — Back is the one way out. */
+    side view's bar is ☰ (the menu: the side view covers the top bar's), Back, the trail and ⋮ —
+    Back is the one way out. */
 function PaneBar({
   leaf,
   paneEl,
@@ -590,6 +592,13 @@ function PaneBar({
         atTopLeft && !maximized ? "pl-[calc(0.75rem+var(--sidebar-toggle-room,0px))] sm:pl-[calc(1rem+var(--sidebar-toggle-room,0px))]" : ""
       }`}
     >
+      {!desktop && (
+        <button type="button" onClick={openPhoneMenu} aria-label="Open menu" className="-ml-1 flex h-10 w-10 shrink-0 items-center justify-center rounded-md hover:bg-surface-hover">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" className="h-5 w-5" aria-hidden>
+            <path d="M4 6h16M4 12h16M4 18h16" />
+          </svg>
+        </button>
+      )}
       {/* Back (on a phone with nothing before it, back to the page under the side view) and Forward. */}
       <HistoryArrows
         canBack={canBack || !desktop}

@@ -1,6 +1,6 @@
-import { v } from "convex/values";
+import { ConvexError, v } from "convex/values";
 import { assertUploadsOpen } from "./lib/site";
-import { assertHasRoom } from "./lib/storage";
+import { assertFits, assertHasRoom, bytesUsed, quotaFor } from "./lib/storage";
 import { getAuthUserId } from "@convex-dev/auth/server";
 import { action, internalMutation, internalQuery, mutation, query, type MutationCtx, type QueryCtx } from "./_generated/server";
 import { internal } from "./_generated/api";
@@ -173,14 +173,14 @@ async function asTeacher(ctx: QueryCtx, lessonId: Id<"lessonStudents">) {
 
 async function mustTeach(ctx: MutationCtx, lessonId: Id<"lessonStudents">) {
   const row = await asTeacher(ctx, lessonId);
-  if (!row) throw new Error("That student isn't one of yours.");
+  if (!row) throw new ConvexError("That student isn't one of yours.");
   return row;
 }
 
 async function mustOwnItem(ctx: MutationCtx, itemId: Id<"lessonItems">) {
   const userId = await me(ctx);
   const item = await ctx.db.get(itemId);
-  if (!userId || !item || item.teacherId !== userId) throw new Error("That isn't one of your lesson items.");
+  if (!userId || !item || item.teacherId !== userId) throw new ConvexError("That isn't one of your lesson items.");
   return item;
 }
 
@@ -289,8 +289,12 @@ export const students = query({
 /** One of your students: everything you've given them, and their practice (Shed Log stats and,
     per assigned routine, a short summary — `routineReportFor` has the days). */
 export const student = query({
-  args: { id: v.id("lessonStudents"), today: v.string() },
-  handler: async (ctx, { id, today }) => {
+  // Ids arrive from links, so strings: a mangled one finds nothing instead of throwing.
+  args: { id: v.string(), today: v.string() },
+  handler: async (ctx, args) => {
+    const id = ctx.db.normalizeId("lessonStudents", args.id);
+    if (!id) return null;
+    const { today } = args;
     const row = await asTeacher(ctx, id);
     if (!row) return null;
     const features = await featuresOf(ctx, row.teacherId);
@@ -363,9 +367,9 @@ export const addStudent = mutation({
   args: { name: v.string() },
   handler: async (ctx, { name }) => {
     const userId = await me(ctx);
-    if (!userId) throw new Error("Sign in to add students.");
+    if (!userId) throw new ConvexError("Sign in to add students.");
     const clean = clip(name, 80);
-    if (!clean) throw new Error("Give your student a name.");
+    if (!clean) throw new ConvexError("Give your student a name.");
     const now = Date.now();
     return ctx.db.insert("lessonStudents", { teacherId: userId, name: clean, code: newCode(), createdAt: now });
   },
@@ -431,7 +435,7 @@ export const generateUploadUrl = mutation({
   handler: async (ctx) => {
     await assertUploadsOpen(ctx);
     const userId = await me(ctx);
-    if (!userId) throw new Error("Sign in to upload files.");
+    if (!userId) throw new ConvexError("Sign in to upload files.");
     await assertHasRoom(ctx, userId);
     return ctx.storage.generateUploadUrl();
   },
@@ -455,18 +459,19 @@ export const addItem = mutation({
   handler: async (ctx, a) => {
     const row = await mustTeach(ctx, a.lessonId);
     const sessionId = a.kind === "routine" ? undefined : await checkSession(ctx, row._id, a.sessionId);
-    if (!kindOn(await featuresOf(ctx, row.teacherId), a.kind)) throw new Error("That's switched off in your lesson settings.");
+    if (!kindOn(await featuresOf(ctx, row.teacherId), a.kind)) throw new ConvexError("That's switched off in your lesson settings.");
     const count = (
       await ctx.db
         .query("lessonItems")
         .withIndex("by_lesson", (q) => q.eq("lessonId", row._id))
         .collect()
     ).length;
-    if (count >= MAX_ITEMS) throw new Error("That's a lot of things for one student — remove some old ones first.");
-    if (a.kind === "chart") throw new Error("Use addChart for chord charts.");
+    if (count >= MAX_ITEMS) throw new ConvexError("That's a lot of things for one student — remove some old ones first.");
+    if (a.kind === "chart") throw new ConvexError("Use addChart for chord charts.");
     const routine = a.kind === "routine" ? cleanRoutine(a.routine) : null;
-    if (a.kind === "routine" && !routine) throw new Error("That routine couldn't be read.");
-    if (a.kind === "file" && !a.fileId) throw new Error("Choose a file.");
+    if (a.kind === "routine" && !routine) throw new ConvexError("That routine couldn't be read.");
+    if (a.kind === "file" && !a.fileId) throw new ConvexError("Choose a file.");
+    if (a.fileId) await assertFits(ctx, row.teacherId, a.fileId);
     const now = Date.now();
     return ctx.db.insert("lessonItems", {
       lessonId: row._id,
@@ -491,9 +496,9 @@ export const addChart = mutation({
   handler: async (ctx, { lessonId, songId, body, sessionId: rawSession }) => {
     const row = await mustTeach(ctx, lessonId);
     const sessionId = await checkSession(ctx, row._id, rawSession);
-    if (!(await featuresOf(ctx, row.teacherId)).charts) throw new Error("Chord charts are switched off in your lesson settings.");
+    if (!(await featuresOf(ctx, row.teacherId)).charts) throw new ConvexError("Chord charts are switched off in your lesson settings.");
     const song = await ctx.db.get(songId);
-    if (!song || song.userId !== row.teacherId) throw new Error("That chart isn't in your library.");
+    if (!song || song.userId !== row.teacherId) throw new ConvexError("That chart isn't in your library.");
     const bars = await ctx.db
       .query("chordChartSongBars")
       .withIndex("by_song", (q) => q.eq("songId", songId))
@@ -532,7 +537,7 @@ export const updateItem = mutation({
     if (a.submit !== undefined && item.kind === "assignment") patch.submit = cleanSubmitConfig(a.submit) ?? undefined;
     if (a.routine !== undefined && item.kind === "routine") {
       const routine = cleanRoutine(a.routine);
-      if (!routine) throw new Error("That routine couldn't be read.");
+      if (!routine) throw new ConvexError("That routine couldn't be read.");
       patch.routine = routine;
     }
     await ctx.db.patch(a.itemId, patch);
@@ -551,8 +556,12 @@ export const removeItem = mutation({
 
 /** A lesson's notes, for its notes page — the teacher's (to write) or the student's (to read). */
 export const notes = query({
-  args: { lessonId: v.id("lessonStudents"), sessionId: v.optional(v.union(v.id("lessonSessions"), v.null())) },
-  handler: async (ctx, { lessonId, sessionId }) => {
+  // Ids arrive from links, so strings: a mangled one finds nothing instead of throwing.
+  args: { lessonId: v.string(), sessionId: v.optional(v.union(v.string(), v.null())) },
+  handler: async (ctx, args) => {
+    const lessonId = ctx.db.normalizeId("lessonStudents", args.lessonId);
+    const sessionId = args.sessionId ? ctx.db.normalizeId("lessonSessions", args.sessionId) : null;
+    if (!lessonId || (args.sessionId && !sessionId)) return null;
     const userId = await me(ctx);
     const row = await ctx.db.get(lessonId);
     if (!userId || !row) return null;
@@ -611,13 +620,13 @@ export const emailInvite = action({
   args: { id: v.id("lessonStudents"), email: v.string(), message: v.optional(v.string()) },
   handler: async (ctx, { id, email, message }): Promise<{ sentTo: string }> => {
     const userId = await getAuthUserId(ctx);
-    if (!userId) throw new Error("Sign in to send invites.");
+    if (!userId) throw new ConvexError("Sign in to send invites.");
     const to = email.trim().toLowerCase();
-    if (!EMAIL_RE.test(to) || to.length > 200) throw new Error("That doesn't look like an email address.");
+    if (!EMAIL_RE.test(to) || to.length > 200) throw new ConvexError("That doesn't look like an email address.");
     const info = await ctx.runQuery(internal.lessons.inviteDetails, { id, userId });
-    if (!info) throw new Error("That student isn't one of yours.");
-    if (info.joined) throw new Error(`${info.name} has already joined.`);
-    if (Date.now() - info.invitedAt < RESEND_AFTER_MS) throw new Error("You just sent this invite — give it a minute before sending it again.");
+    if (!info) throw new ConvexError("That student isn't one of yours.");
+    if (info.joined) throw new ConvexError(`${info.name} has already joined.`);
+    if (Date.now() - info.invitedAt < RESEND_AFTER_MS) throw new ConvexError("You just sent this invite — give it a minute before sending it again.");
     const site = (process.env.SITE_URL ?? "https://www.soniroll.com").replace(/\/$/, "");
     const link = `${site}/lessons/join?invite=${info.code}`;
     const from = info.teacher.name;
@@ -633,6 +642,7 @@ export const emailInvite = action({
       "",
       "If you weren't expecting this, you can ignore it.",
     ].join("\n");
+    await ctx.runMutation(internal.emailQuota.take, { userId });
     const html = `<div style="font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;max-width:520px;margin:0 auto;padding:24px;color:#111">
   <p style="font-size:13px;font-weight:700;color:#6366f1;margin:0 0 8px">Lessons on soniroll</p>
   <h1 style="font-size:22px;margin:0 0 12px">${escapeHtml(from)} invited you to their lessons</h1>
@@ -680,14 +690,14 @@ export const join = mutation({
   args: { code: v.string() },
   handler: async (ctx, { code }) => {
     const userId = await me(ctx);
-    if (!userId) throw new Error("Sign in to join.");
+    if (!userId) throw new ConvexError("Sign in to join.");
     const row = await ctx.db
       .query("lessonStudents")
       .withIndex("by_code", (q) => q.eq("code", code))
       .first();
-    if (!row) throw new Error("This invite link doesn't work anymore — ask your teacher for a new one.");
-    if (row.teacherId === userId) throw new Error("This is your own invite link — send it to your student.");
-    if (row.studentId && row.studentId !== userId) throw new Error("Someone has already joined with this link — ask your teacher for a new one.");
+    if (!row) throw new ConvexError("This invite link doesn't work anymore — ask your teacher for a new one.");
+    if (row.teacherId === userId) throw new ConvexError("This is your own invite link — send it to your student.");
+    if (row.studentId && row.studentId !== userId) throw new ConvexError("Someone has already joined with this link — ask your teacher for a new one.");
     if (!row.studentId) await ctx.db.patch(row._id, { studentId: userId, joinedAt: Date.now() });
     return row._id;
   },
@@ -722,10 +732,10 @@ export const setDone = mutation({
   handler: async (ctx, { itemId, done }) => {
     const userId = await me(ctx);
     const item = await ctx.db.get(itemId);
-    if (!userId || !item || item.kind !== "assignment") throw new Error("That assignment isn't here.");
+    if (!userId || !item || item.kind !== "assignment") throw new ConvexError("That assignment isn't here.");
     const row = await ctx.db.get(item.lessonId);
-    if (!row || row.studentId !== userId) throw new Error("That assignment isn't yours.");
-    if (item.submit) throw new Error("Hand this one in instead.");
+    if (!row || row.studentId !== userId) throw new ConvexError("That assignment isn't yours.");
+    if (item.submit) throw new ConvexError("Hand this one in instead.");
     await ctx.db.patch(itemId, done ? { done: true, doneAt: Date.now() } : { done: false, doneAt: undefined });
   },
 });
@@ -783,12 +793,12 @@ export const generateSubmitUploadUrl = mutation({
   handler: async (ctx) => {
     await assertUploadsOpen(ctx);
     const userId = await me(ctx);
-    if (!userId) throw new Error("Sign in first.");
+    if (!userId) throw new ConvexError("Sign in first.");
     const learning = await ctx.db
       .query("lessonStudents")
       .withIndex("by_student", (q) => q.eq("studentId", userId))
       .first();
-    if (!learning) throw new Error("Only students can hand work in.");
+    if (!learning) throw new ConvexError("Only students can hand work in.");
     await assertHasRoom(ctx, userId);
     return ctx.storage.generateUploadUrl();
   },
@@ -797,10 +807,10 @@ export const generateSubmitUploadUrl = mutation({
 async function mustStudentItem(ctx: MutationCtx, itemId: Id<"lessonItems">) {
   const userId = await me(ctx);
   const item = await ctx.db.get(itemId);
-  if (!userId || !item || item.kind !== "assignment") throw new Error("That assignment isn't here.");
+  if (!userId || !item || item.kind !== "assignment") throw new ConvexError("That assignment isn't here.");
   const row = await ctx.db.get(item.lessonId);
-  if (!row || row.studentId !== userId) throw new Error("That assignment isn't yours.");
-  if (item.sessionId && (await hiddenSessions(ctx, row._id)).has(item.sessionId)) throw new Error("That assignment isn't here.");
+  if (!row || row.studentId !== userId) throw new ConvexError("That assignment isn't yours.");
+  if (item.sessionId && (await hiddenSessions(ctx, row._id)).has(item.sessionId)) throw new ConvexError("That assignment isn't here.");
   return { item, row, userId };
 }
 
@@ -827,7 +837,7 @@ export const submitWork = mutation({
     const config = item.submit;
     if (!config) {
       await dropUploads();
-      throw new Error("This assignment doesn't take hand-ins — just tick it off.");
+      throw new ConvexError("This assignment doesn't take hand-ins — just tick it off.");
     }
     const text = config.text ? (a.text ?? "").trim().slice(0, MAX_BODY) : "";
     const links: string[] = [];
@@ -836,44 +846,50 @@ export const submitWork = mutation({
       const link = cleanLink(raw);
       if (!link) {
         await dropUploads();
-        throw new Error(`"${raw.slice(0, 60)}" isn't a link.`);
+        throw new ConvexError(`"${raw.slice(0, 60)}" isn't a link.`);
       }
       links.push(link);
     }
     if (links.length > MAX_SUBMIT_LINKS) {
       await dropUploads();
-      throw new Error(`Up to ${MAX_SUBMIT_LINKS} links.`);
+      throw new ConvexError(`Up to ${MAX_SUBMIT_LINKS} links.`);
     }
     const files: Doc<"lessonSubmissions">["files"] = [];
     if ((a.files?.length ?? 0) > 0 && !config.file) {
       await dropUploads();
-      throw new Error("This assignment doesn't take files.");
+      throw new ConvexError("This assignment doesn't take files.");
     }
     if ((a.files?.length ?? 0) > MAX_SUBMIT_FILES) {
       await dropUploads();
-      throw new Error(`Up to ${MAX_SUBMIT_FILES} files.`);
+      throw new ConvexError(`Up to ${MAX_SUBMIT_FILES} files.`);
     }
     for (const f of a.files ?? []) {
       const meta = await ctx.db.system.get(f.fileId);
       if (!meta) {
         await dropUploads();
-        throw new Error("A file didn't upload — try again.");
+        throw new ConvexError("A file didn't upload — try again.");
       }
       const name = f.name.trim().slice(0, 200) || "file";
       const type = meta.contentType ?? "";
       if (meta.size > MAX_SUBMIT_MB * 1024 * 1024) {
         await dropUploads();
-        throw new Error(`${name} is over ${MAX_SUBMIT_MB} MB.`);
+        throw new ConvexError(`${name} is over ${MAX_SUBMIT_MB} MB.`);
       }
       if (!fileAllowed(config, name, type)) {
         await dropUploads();
-        throw new Error(`${name} isn't a file this assignment takes (${describeFiles(config)}).`);
+        throw new ConvexError(`${name} isn't a file this assignment takes (${describeFiles(config)}).`);
       }
       files.push({ fileId: f.fileId, name, type, size: meta.size });
     }
+    // New files count towards the student's online storage.
+    const added = files.filter((f) => !earlier.has(f.fileId)).reduce((sum, f) => sum + f.size, 0);
+    if (added && (await bytesUsed(ctx, userId)) + added > (await quotaFor(ctx, userId))) {
+      await dropUploads();
+      throw new ConvexError("There isn't room for that online. Delete something on the Files page to make room.");
+    }
     if (!text && links.length === 0 && files.length === 0) {
       await dropUploads();
-      throw new Error("Add something to hand in.");
+      throw new ConvexError("Add something to hand in.");
     }
     // Keep files the student kept (re-sent by id); delete the ones they dropped.
     const keptIds = new Set(files.map((f) => f.fileId));
@@ -896,7 +912,7 @@ export const withdrawSubmission = mutation({
       .withIndex("by_item", (q) => q.eq("itemId", item._id))
       .first();
     if (!sub) return;
-    if (sub.status === "reviewed") throw new Error("Your teacher has already reviewed this.");
+    if (sub.status === "reviewed") throw new ConvexError("Your teacher has already reviewed this.");
     await deleteSubmissions(ctx, item._id);
     await ctx.db.patch(item._id, { done: false, doneAt: undefined });
   },
@@ -911,7 +927,7 @@ export const reviewSubmission = mutation({
       .query("lessonSubmissions")
       .withIndex("by_item", (q) => q.eq("itemId", item._id))
       .first();
-    if (!sub) throw new Error("Nothing has been handed in yet.");
+    if (!sub) throw new ConvexError("Nothing has been handed in yet.");
     const now = Date.now();
     await ctx.db.patch(sub._id, { status, feedback: feedback.trim().slice(0, MAX_BODY), reviewedAt: now });
     await ctx.db.patch(item._id, status === "changes" ? { done: false, doneAt: undefined } : { done: true, doneAt: item.doneAt ?? now });
@@ -933,7 +949,7 @@ export const setFeatures = mutation({
   args: { features: v.any() },
   handler: async (ctx, { features }) => {
     const userId = await me(ctx);
-    if (!userId) throw new Error("Sign in first.");
+    if (!userId) throw new ConvexError("Sign in first.");
     const clean = cleanFeatures({ ...(await featuresOf(ctx, userId)), ...(features && typeof features === "object" ? features : {}) });
     const row = await ctx.db
       .query("lessonPrefs")
@@ -950,7 +966,7 @@ export const setFeatures = mutation({
 async function checkSession(ctx: QueryCtx, lessonId: Id<"lessonStudents">, sessionId: Id<"lessonSessions"> | undefined) {
   if (!sessionId) return undefined;
   const s = await ctx.db.get(sessionId);
-  if (!s || s.lessonId !== lessonId) throw new Error("That lesson isn't this student's.");
+  if (!s || s.lessonId !== lessonId) throw new ConvexError("That lesson isn't this student's.");
   return sessionId;
 }
 
@@ -979,8 +995,11 @@ function countsOf(items: Doc<"lessonItems">[], subs: Map<string, Doc<"lessonSubm
 /** A student's lessons, newest first — every one for the teacher; for the student, the ones they
     can see. Items from before lessons existed come back as `earlier`. */
 export const sessions = query({
-  args: { lessonId: v.id("lessonStudents") },
-  handler: async (ctx, { lessonId }) => {
+  // Ids arrive from links, so strings: a mangled one finds nothing instead of throwing.
+  args: { lessonId: v.string() },
+  handler: async (ctx, args) => {
+    const lessonId = ctx.db.normalizeId("lessonStudents", args.lessonId);
+    if (!lessonId) return null;
     const who = await pairRole(ctx, lessonId);
     if (!who) return null;
     const now = Date.now();
@@ -1029,8 +1048,12 @@ export const sessions = query({
 
 /** One lesson and everything in it (`sessionId` left out = the "Earlier" items). */
 export const session = query({
-  args: { lessonId: v.id("lessonStudents"), sessionId: v.optional(v.id("lessonSessions")) },
-  handler: async (ctx, { lessonId, sessionId }) => {
+  // Ids arrive from links, so strings: a mangled one finds nothing instead of throwing.
+  args: { lessonId: v.string(), sessionId: v.optional(v.string()) },
+  handler: async (ctx, args) => {
+    const lessonId = ctx.db.normalizeId("lessonStudents", args.lessonId);
+    const sessionId = args.sessionId ? ctx.db.normalizeId("lessonSessions", args.sessionId) : undefined;
+    if (!lessonId || (args.sessionId && !sessionId)) return null;
     const who = await pairRole(ctx, lessonId);
     if (!who) return null;
     const now = Date.now();
@@ -1082,7 +1105,7 @@ export const createSession = mutation({
 async function mustOwnSession(ctx: MutationCtx, sessionId: Id<"lessonSessions">) {
   const userId = await me(ctx);
   const s = await ctx.db.get(sessionId);
-  if (!userId || !s || s.teacherId !== userId) throw new Error("That lesson isn't yours.");
+  if (!userId || !s || s.teacherId !== userId) throw new ConvexError("That lesson isn't yours.");
   return s;
 }
 
@@ -1130,7 +1153,7 @@ export const moveItem = mutation({
   args: { itemId: v.id("lessonItems"), sessionId: v.id("lessonSessions") },
   handler: async (ctx, { itemId, sessionId }) => {
     const item = await mustOwnItem(ctx, itemId);
-    if (item.kind === "routine") throw new Error("Routines aren't in a lesson.");
+    if (item.kind === "routine") throw new ConvexError("Routines aren't in a lesson.");
     await checkSession(ctx, item.lessonId, sessionId);
     await ctx.db.patch(itemId, { sessionId, updatedAt: Date.now() });
   },
@@ -1262,8 +1285,11 @@ export const upcomingLessons = query({
 /** Everything given across all of a pair's lessons (not routines) — the "All materials" page —
     with each lesson's title and date. Students only get lessons they can see. */
 export const materials = query({
-  args: { lessonId: v.id("lessonStudents") },
-  handler: async (ctx, { lessonId }) => {
+  // Ids arrive from links, so strings: a mangled one finds nothing instead of throwing.
+  args: { lessonId: v.string() },
+  handler: async (ctx, args) => {
+    const lessonId = ctx.db.normalizeId("lessonStudents", args.lessonId);
+    if (!lessonId) return null;
     const who = await pairRole(ctx, lessonId);
     if (!who) return null;
     const now = Date.now();

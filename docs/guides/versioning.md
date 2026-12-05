@@ -1,6 +1,6 @@
 # Versioning and the changelog
 
-soniroll is **v0.10.18 beta**. It uses semantic versioning (MAJOR.MINOR.PATCH); 1.0 will be the
+soniroll is **v0.10.20 beta**. It uses semantic versioning (MAJOR.MINOR.PATCH); 1.0 will be the
 first non-beta release.
 
 ## Where the version lives

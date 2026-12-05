@@ -1,4 +1,4 @@
-import { v } from "convex/values";
+import { ConvexError, v } from "convex/values";
 import { action, internalQuery } from "./_generated/server";
 import { internal } from "./_generated/api";
 import { staffMe } from "./lib/roles";
@@ -118,7 +118,7 @@ type Series = Record<string, Record<string, number>>;
 export const analytics = action({
   args: { days: v.number() },
   handler: async (ctx, { days }) => {
-    if (!(await ctx.runQuery(internal.adminAnalytics.isStaffForAction, {}))) throw new Error("Not allowed.");
+    if (!(await ctx.runQuery(internal.adminAnalytics.isStaffForAction, {}))) throw new ConvexError("Not allowed.");
     const span = Math.max(7, Math.min(730, Math.round(days)));
     const now = Date.now();
     const since = dayOf(now - (span - 1) * DAY);

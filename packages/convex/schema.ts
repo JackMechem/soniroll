@@ -15,11 +15,20 @@ export default defineSchema({
       `convex/account.ts`'s `request*`/`confirm*` action pairs. One row per `(userId, kind)`; a
       fresh request replaces any existing pending one for that same kind (no stacking multiple
       live codes). Stores a SHA-256 hash of the code, not the code itself. */
+  /** One row per email someone had soniroll send to another person (lesson invites, offered
+      times), for the per-account cap in `emailQuota.ts`. Rows older than a day are cleared. */
+  sentEmails: defineTable({
+    userId: v.id("users"),
+    at: v.number(),
+  }).index("by_user_at", ["userId", "at"]),
+
   pendingConfirmations: defineTable({
     userId: v.id("users"),
     kind: v.union(v.literal("deleteAccount"), v.literal("password")),
     codeHash: v.string(),
     expiresAt: v.number(),
+    /** Wrong codes tried so far; the code is deleted after five. */
+    attempts: v.optional(v.number()),
   }).index("by_user_kind", ["userId", "kind"]),
 
   /** One saved Practice Timer session per row (mirrors `lib/practiceTimer.ts`'s `PracticeSession`
@@ -762,6 +771,9 @@ export default defineSchema({
     shareDepth: v.optional(v.literal("one")),
     /** The template it was made from (or last had applied), if any. */
     templateId: v.optional(v.id("shedNoteTemplates")),
+    /** Files (`file:<ref>`) and scores (ids) that someone it's shared with to edit put in it, and
+        whose they are: the only items of theirs its other readers may open (`sharedInNote`). */
+    editorItems: v.optional(v.array(v.object({ userId: v.id("users"), needle: v.string() }))),
     createdAt: v.number(),
     updatedAt: v.number(),
   })

@@ -12,12 +12,16 @@ import {
 import StructureEditor, { StructureEmptyHint } from "@/components/StructureEditor";
 import {
   MeterQuickPicks,
+  OptionGroup,
   SUB_LABELS,
   Segmented,
   SoundPicker,
+  StepperPill,
   SubdivisionPicker,
   TimeSignatureControl,
 } from "@/components/metronome/MetronomeOptions";
+import { PoolPill } from "@/components/reward/Reward";
+import Hint from "@/components/Hint";
 import { SettingChip, SettingsBar } from "@/components/SettingsBar";
 import { MeterIcon, NoteIcon, SpeakerIcon } from "@/components/tools";
 import ToolLayout from "@/components/ToolLayout";
@@ -46,8 +50,19 @@ import {
   stopMetronome,
   subscribeMetronome,
   updateMetronomeSettings,
+  updateMetronomeRandom,
   updateMetronomeStructure,
 } from "@/lib/metronomeEngine";
+import {
+  DEFAULT_RANDOM_POOL,
+  MAX_RANDOM_BARS,
+  MIN_RANDOM_BARS,
+  type Meter,
+  RANDOM_METER_CHOICES,
+  meterKey,
+  randomMeterAccents,
+  randomPool,
+} from "@/lib/randomMeters";
 import { useSyncedSettings } from "@/lib/useSyncedSettings";
 import { useSpaceToggle } from "@/lib/useSpaceToggle";
 import { useToolActivity } from "@/lib/toolTime";
@@ -80,7 +95,16 @@ const DEFAULT_SETTINGS = {
   // the meter itself is in 4/8 (so the engine actually clicks eighth notes at 550). See
   // `convertTempo` in lib/meterControls.ts.
   tempoNoteValue: 4 as number | null,
+  // "Random meters" (FB-34): every `randomBars` bars the meter changes to one picked at random from
+  // `randomPool` ("7/8" keys; empty means all of them), showing the next one ahead. Its own flag
+  // beside `useStructure` (the two are never on together) so older saved settings keep meaning
+  // what they did.
+  randomMeters: false,
+  randomPool: DEFAULT_RANDOM_POOL as string[],
+  randomBars: 2,
 };
+
+type MeterMode = "single" | "structure" | "random";
 
 export default function Metronome() {
   const [settings, updateSettings] = useSyncedSettings(
@@ -93,7 +117,11 @@ export default function Metronome() {
     Math.max(1, Math.round(settings.beatsPerBar)),
   );
   const beatUnit = nearestNoteValue(settings.beatUnit);
-  const { subdivision, volume, soundId, useStructure, structure, tempoNoteValue } = settings;
+  const { subdivision, volume, soundId, structure, tempoNoteValue, randomMeters } = settings;
+  const useStructure = settings.useStructure && !randomMeters;
+  const meterMode: MeterMode = randomMeters ? "random" : useStructure ? "structure" : "single";
+  const setMeterMode = (mode: MeterMode) => updateSettings({ useStructure: mode === "structure", randomMeters: mode === "random" });
+  const randomBars = Math.min(MAX_RANDOM_BARS, Math.max(MIN_RANDOM_BARS, Math.round(settings.randomBars) || 2));
   const accents = defaultAccents(beatsPerBar, settings.accents);
   const subAccents = defaultSubAccents(beatsPerBar, subdivision, settings.subAccents);
   const setBpm = (value: number) => updateSettings({ bpm: clampBpm(value) });
@@ -102,7 +130,6 @@ export default function Metronome() {
     updateSettings({ subdivision });
   const setVolume = (volume: number) => updateSettings({ volume });
   const setSoundId = (soundId: string) => updateSettings({ soundId });
-  const setUseStructure = (useStructure: boolean) => updateSettings({ useStructure });
   const setStructure = (structure: Structure) => updateSettings({ structure });
   const setTempoNoteValue = (tempoNoteValue: number | null) => updateSettings({ tempoNoteValue });
   // The actual engine — click scheduling, running state, current beat/sub, and structure
@@ -136,6 +163,18 @@ export default function Metronome() {
     updateMetronomeStructure({ useStructure, structure });
   }, [useStructure, structure]);
 
+  useEffect(() => {
+    updateMetronomeRandom({ on: randomMeters, pool: settings.randomPool, bars: randomBars });
+  }, [randomMeters, settings.randomPool, randomBars]);
+
+  function toggleRandomMeter(meter: Meter) {
+    // Starts from what's really in play (an empty pool plays all of them).
+    const keys = randomPool(settings.randomPool).map(meterKey);
+    const key = meterKey(meter);
+    updateSettings({ randomPool: keys.includes(key) ? keys.filter((k) => k !== key) : [...keys, key] });
+  }
+  const savedPool = settings.randomPool.filter((k) => RANDOM_METER_CHOICES.some((m) => meterKey(m) === k));
+  const randomMeter = engineState.randomMeter;
   const canStart = !useStructure || structure.form.length > 0;
 
   function start() {
@@ -178,18 +217,24 @@ export default function Metronome() {
     useStructure && structure.form.length > 0
       ? sectionAt(structure, engineState.formIndex)
       : null;
-  const displayAccents = activeSection
-    ? defaultAccents(activeSection.beatsPerBar, activeSection.accents)
-    : accents;
+  const displayAccents = randomMeters && randomMeter
+    ? randomMeterAccents(randomMeter)
+    : activeSection
+      ? defaultAccents(activeSection.beatsPerBar, activeSection.accents)
+      : accents;
   const displaySubdivision = activeSection ? activeSection.subdivision : subdivision;
-  const displaySubAccents = activeSection
-    ? defaultSubAccents(activeSection.beatsPerBar, activeSection.subdivision, activeSection.subAccents)
-    : subAccents;
+  const displaySubAccents = randomMeters && randomMeter
+    ? defaultSubAccents(randomMeter[0], subdivision, [])
+    : activeSection
+      ? defaultSubAccents(activeSection.beatsPerBar, activeSection.subdivision, activeSection.subAccents)
+      : subAccents;
   // Which beat unit `tempoNoteValue` is currently being converted against — the active section's
   // own in structure mode (it can differ bar to bar), otherwise the plain meter's.
-  const effectiveBeatUnit = activeSection?.beatUnit ?? beatUnit;
+  const effectiveBeatUnit = (randomMeters ? randomMeter?.[1] : undefined) ?? activeSection?.beatUnit ?? beatUnit;
 
   function handleCycleBeat(index: number) {
+    // Random meters set their own accents.
+    if (randomMeters) return;
     if (activeSection) {
       setStructure(cycleSectionAccent(structure, activeSection.id, index));
       return;
@@ -198,6 +243,7 @@ export default function Metronome() {
   }
 
   function handleCycleSub(beatIndex: number, subIndex: number) {
+    if (randomMeters) return;
     if (activeSection) {
       setStructure(cycleSectionSubAccent(structure, activeSection.id, beatIndex, subIndex));
       return;
@@ -215,8 +261,8 @@ export default function Metronome() {
         <TempoHero
           bpm={bpm}
           setBpm={setBpm}
-          beatsPerBar={activeSection?.beatsPerBar ?? beatsPerBar}
-          beatUnit={activeSection?.beatUnit ?? beatUnit}
+          beatsPerBar={(randomMeters ? randomMeter?.[0] : undefined) ?? activeSection?.beatsPerBar ?? beatsPerBar}
+          beatUnit={effectiveBeatUnit}
           onTap={tap}
           tempoNote={<TempoNoteValuePicker value={tempoNoteValue} onChange={setTempoNoteValue} />}
         />
@@ -226,6 +272,14 @@ export default function Metronome() {
             Section <span className="text-foreground">{activeSection.name}</span> · bar{" "}
             {engineState.barInSection + 1} of {activeSection.bars}
           </p>
+        )}
+        {randomMeters && randomMeter && engineState.randomNext && (
+          <NextMeter
+            current={randomMeter}
+            next={engineState.randomNext}
+            barsLeft={engineState.randomBarsLeft}
+            running={running}
+          />
         )}
         {useStructure && !activeSection ? (
           <StructureEmptyHint structure={structure} />
@@ -238,7 +292,7 @@ export default function Metronome() {
             subAccents={displaySubAccents}
             currentSub={currentSub}
             onCycleSub={handleCycleSub}
-            cycleHint
+            cycleHint={!randomMeters}
           />
         )}
       </div>
@@ -264,11 +318,12 @@ export default function Metronome() {
           <Segmented
             onPage
             label="Meter"
-            value={useStructure ? "structure" : "single"}
-            onChange={(v) => setUseStructure(v === "structure")}
+            value={meterMode}
+            onChange={setMeterMode}
             options={[
               { value: "single", label: "One meter" },
-              { value: "structure", label: "Changing meters" },
+              { value: "structure", label: "Changing" },
+              { value: "random", label: "Random" },
             ]}
           />
         </div>
@@ -286,7 +341,46 @@ export default function Metronome() {
           </div>
         )}
         <SettingsBar>
-          {useStructure ? (
+          {randomMeters ? (
+            <>
+              <SettingChip
+                icon={MeterIcon}
+                label="Meters"
+                title="Random meters"
+                wide
+                value={`${savedPool.length === 0 || savedPool.length === RANDOM_METER_CHOICES.length ? "Any" : savedPool.length === 1 ? savedPool[0] : `${savedPool.length} meters`} · ${randomBars} bar${randomBars === 1 ? "" : "s"} each`}
+              >
+                <OptionGroup title="Bars of each meter">
+                  <StepperPill
+                    label="Bars of each meter"
+                    value={randomBars}
+                    min={MIN_RANDOM_BARS}
+                    max={MAX_RANDOM_BARS}
+                    unit={["bar", "bars"]}
+                    onChange={(n) => updateSettings({ randomBars: n })}
+                  />
+                </OptionGroup>
+                <OptionGroup title="Meters in the mix" aside={<Hint>Which time signatures can come up. The same one never comes twice in a row.</Hint>}>
+                  <div className="flex flex-wrap gap-2">
+                    {RANDOM_METER_CHOICES.map((m) => (
+                      <PoolPill
+                        key={meterKey(m)}
+                        on={savedPool.includes(meterKey(m))}
+                        onClick={() => toggleRandomMeter(m)}
+                        plainClassName="rounded-md px-3 py-1.5 text-sm font-medium tabular-nums"
+                      >
+                        {meterKey(m)}
+                      </PoolPill>
+                    ))}
+                  </div>
+                  {savedPool.length === 0 && <p className="text-xs text-muted">None picked, so any of them can come up.</p>}
+                </OptionGroup>
+              </SettingChip>
+              <SettingChip icon={NoteIcon} label="Subdivision" value={SUB_LABELS[subdivision] ?? subdivision}>
+                <SubdivisionPicker value={subdivision} onChange={setSubdivision} showTitle={false} />
+              </SettingChip>
+            </>
+          ) : useStructure ? (
             <SettingChip
               icon={MeterIcon}
               label="Sections"
@@ -331,5 +425,25 @@ export default function Metronome() {
         </SettingsBar>
       </div>
     </ToolLayout>
+  );
+}
+
+/** Random meters: what's playing and what comes next, with the bars left before it. On the last
+    bar it lights up, so the change never comes as a surprise. */
+function NextMeter({ current, next, barsLeft, running }: { current: Meter; next: Meter; barsLeft: number; running: boolean }) {
+  const soon = running && barsLeft === 1;
+  return (
+    <div className="flex items-center gap-3 text-sm font-medium" aria-live="polite">
+      <span className="text-muted">
+        {running ? "Now" : "Starts in"} <span className="text-foreground tabular-nums">{meterKey(current)}</span>
+      </span>
+      <span aria-hidden className="text-muted">→</span>
+      <span
+        className={`rounded-lg px-3 py-1.5 tabular-nums transition-colors ${soon ? "bg-accent text-accent-foreground" : "bg-foreground/[0.05] text-foreground"}`}
+      >
+        {soon ? "Next bar" : "Next"} <span className="text-base font-bold">{meterKey(next)}</span>
+        {running && !soon && <span className="text-muted"> · in {barsLeft} bars</span>}
+      </span>
+    </div>
   );
 }

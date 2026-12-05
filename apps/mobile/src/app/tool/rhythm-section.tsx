@@ -1,10 +1,9 @@
-import { BASS_PLAYERS, beatsInMeter, type BassFeel, type BassNote, type BassPhrase, type BassTouch, type PerformedBeat } from '@jam-practice/core/bassLine';
+import { BASS_PLAYERS, beatsInMeter, type BassNote, type BassPhrase, type BassTouch, type PerformedBeat } from '@jam-practice/core/bassLine';
 import { learnModel } from '@jam-practice/core/bassLearned';
 import { chorusToTranscription } from '@jam-practice/core/bassLineScore';
 import { analyzeStyle } from '@jam-practice/core/bassStyle';
-import type { CompStyle } from '@jam-practice/core/comping';
 import { KIT_PARTS, PART_DEFAULT, partGain, styleVoices } from '@jam-practice/core/drumKit';
-import { DEFAULT_DRUM_CONFIG, drumConfigOf, type DrumConfig, type DrumVoice } from '@jam-practice/core/drums';
+import { drumConfigOf, type DrumVoice } from '@jam-practice/core/drums';
 import {
   CLAVE_LABEL,
   claveDirectionMatters,
@@ -57,122 +56,11 @@ import { useBassPlayers, usePlayerTranscriptions } from '@/lib/useBassPlayers';
 import { useChordChartsLibrary } from '@/lib/useChordChartsLibrary';
 import { useToolActivity } from '@/lib/toolTime';
 import { useKeepAwakeWhile } from '@/lib/useKeepAwake';
+import { BAND_DEFAULTS, BAND_KEY, GROOVE_DEFAULTS, GROOVE_KEY, type GrooveSettings } from '@/lib/rhythmSectionSettings';
 import { useSyncedSettings } from '@/lib/useSyncedSettings';
 import { useAppTheme } from '@/theme/ThemeProvider';
 import { TextInput } from '@/components/ThemedTextInput';
 import { prettyKeyName } from '@/lib/keyNames';
-
-// The website's two settings keys and defaults (`apps/web/components/RhythmSection.tsx`), so
-// settings follow you between the two: the tune, bass, chords, swing drummer and mix under Bass
-// Genius's key, the groove (style, tempo per style, clave, fills, kit faders) under the Drum
-// Generator's. Fields only the website uses (the tab, the bass players) are kept as they are.
-
-type BandSettings = {
-  tab: 'play' | 'players';
-  /** No chart (the drums on their own), one of your charts, or a typed progression. "" = never
-      picked: "A chart", or "No chart" for someone with no charts. */
-  source: '' | 'none' | 'chart' | 'typed';
-  chartId: string;
-  typedText: string;
-  typedKey: string;
-  typedMeter: '4/4' | '3/4';
-  bass: boolean;
-  /** "computer", or the id of a bass player (who plays from their transcriptions). */
-  player: string;
-  playerMode: 'copy' | 'learn';
-  feel: BassFeel;
-  touch: BassTouch;
-  /** Bass Genius's tempo (0 = never set): the swing styles' tempo until one is set per style. */
-  bpm: number;
-  /** 0 = keep going until stopped. */
-  choruses: number;
-  countIn: boolean;
-  click: boolean;
-  swing: BassSwing;
-  volume: number;
-  room: boolean;
-  /** Chords under the bass: off, or a piano / Rhodes comping the changes. */
-  chords: 'off' | CompInstrument;
-  chordStyle: CompStyle;
-  chordVolume: number;
-  /** "off" or on ("sticks"; an old "brushes" counts as on). With no chart the drums always play. */
-  drums: string;
-  drumsVolume: number;
-  drumsComping: boolean;
-  drumConfig: DrumConfig;
-  clickVolume: number;
-  roomAmount: number;
-  /** "" = the chart's own key. */
-  transposeKey: string;
-  showChart: boolean;
-};
-
-const BAND_KEY = 'jam-practice-bass-genius';
-const BAND_DEFAULTS: BandSettings = {
-  tab: 'play',
-  source: '',
-  chartId: '',
-  typedText: 'ii7 | V7 | Imaj7 | %',
-  typedKey: 'C',
-  typedMeter: '4/4',
-  bass: true,
-  player: 'computer',
-  playerMode: 'copy',
-  feel: 'walking',
-  touch: 'medium',
-  bpm: 0,
-  choruses: 0,
-  countIn: true,
-  click: false,
-  swing: 'auto',
-  volume: 0.85,
-  room: true,
-  chords: 'off',
-  chordStyle: 'comp',
-  chordVolume: 0.6,
-  clickVolume: 0.6,
-  drums: 'sticks',
-  drumsVolume: 0.7,
-  drumsComping: false,
-  drumConfig: DEFAULT_DRUM_CONFIG,
-  roomAmount: 0.5,
-  transposeKey: '',
-  showChart: true,
-};
-
-type GrooveSettings = {
-  /** "" = never picked: swing with a chart, bossa nova without. Old "swing-comping" reads as
-      Medium swing with comping. */
-  style: string;
-  tempos: Record<string, number>;
-  claves: Record<string, ClaveSide>;
-  claveOnBlock: boolean;
-  crossSticks: Record<string, ClaveChoice>;
-  blocks: Record<string, ClaveChoice>;
-  hands: Record<string, HandChoice>;
-  fillEvery: number;
-  variation: number;
-  humanize: number;
-  countIn: boolean;
-  /** Each kit part's fader, 0–1 (0.5 = as recorded); missing = 0.5. */
-  parts: Record<string, number>;
-};
-
-const GROOVE_KEY = 'jam-practice-drum-generator';
-const GROOVE_DEFAULTS: GrooveSettings = {
-  style: '',
-  tempos: {},
-  claves: {},
-  claveOnBlock: false,
-  crossSticks: {},
-  blocks: {},
-  hands: {},
-  fillEvery: 8,
-  variation: 0.5,
-  humanize: 0.5,
-  countIn: true,
-  parts: {},
-};
 
 const newSeed = () => Math.floor(Math.random() * 2 ** 31);
 /** The bass line's and groove's seeds, kept while the app is open: leaving the screen and coming

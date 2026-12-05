@@ -8,6 +8,7 @@ import LoadingSpinner from "@/components/LoadingSpinner";
 import ProfileBanner from "@/components/ProfileBanner";
 import { CheckIcon, PlusIcon } from "@/components/tools";
 import { BANNERS, type BannerValue, DEFAULT_BANNER } from "@/lib/banners";
+import { errorMessage } from "@jam-practice/core/errorMessage";
 
 const W = 1500;
 const H = 500;
@@ -66,7 +67,7 @@ export default function BannerPicker({ banner }: { banner: BannerValue }) {
       const { storageId } = (await res.json()) as { storageId: string };
       await setImage({ storageId: storageId as Id<"_storage"> });
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Upload failed — try again.");
+      setError(errorMessage(e, "Upload failed — try again."));
     } finally {
       setBusy(false);
     }

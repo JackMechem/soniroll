@@ -33,6 +33,7 @@ import { Peaks, analyzeAudio, formatTime } from "@/lib/audioFile";
 import { LibraryEntry, deleteFile, getFile, listFiles, saveFile } from "@/lib/fileLibrary";
 import { Marker, SavedLoop, fileKeyOf, loadLoops, loadMarkers, saveLoops, saveMarkers } from "@/lib/markers";
 import { makeId } from "@/lib/types";
+import { MediaRoute, createMediaRoute } from "@/lib/mediaRoute";
 import { useSyncedSettings } from "@/lib/useSyncedSettings";
 import { useSpaceToggle } from "@/lib/useSpaceToggle";
 import { useToolActivity } from "@/lib/toolTime";
@@ -148,6 +149,17 @@ export default function SlowDowner({ openStored }: { openStored?: string }) {
   const loopNoteTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const mediaRef = useRef<HTMLVideoElement>(null);
+  /** Firefox plays through an output kept open between plays, so play starts at once (FB-38). */
+  const routeRef = useRef<MediaRoute | null>(null);
+  function mediaRoute(): MediaRoute {
+    routeRef.current ??= createMediaRoute(() => mediaRef.current);
+    return routeRef.current;
+  }
+  /** Starts the media element (from a click or key press). */
+  function startPlaying(el: HTMLMediaElement) {
+    mediaRoute().wake();
+    void el.play().catch(() => setError("Couldn't play this file."));
+  }
   const loopRef = useRef({ loop, loopOn });
   const fileTokenRef = useRef(0);
   const fileKeyRef = useRef<string | null>(null);
@@ -193,8 +205,14 @@ export default function SlowDowner({ openStored }: { openStored?: string }) {
     el.defaultPlaybackRate = speed / 100;
     el.playbackRate = speed / 100;
     el.preservesPitch = preservePitch;
-    el.volume = volume;
+    mediaRoute().setVolume(volume);
   }, [speed, preservePitch, volume, file]);
+
+  // The kept-open output sleeps while no file is open, and goes with the page.
+  useEffect(() => {
+    if (!file) routeRef.current?.sleep();
+  }, [file]);
+  useEffect(() => () => routeRef.current?.sleep(), []);
 
   // Files saved from earlier visits.
   useEffect(() => {
@@ -347,7 +365,7 @@ export default function SlowDowner({ openStored }: { openStored?: string }) {
       if (loopOn && loop && (el.currentTime < loop.start || el.currentTime >= loop.end)) {
         el.currentTime = loop.start;
       }
-      void el.play().catch(() => setError("Couldn't play this file."));
+      startPlaying(el);
     } else {
       el.pause();
     }
@@ -594,7 +612,7 @@ export default function SlowDowner({ openStored }: { openStored?: string }) {
   function playFrom(t: number) {
     seek(t);
     const el = mediaRef.current;
-    if (el?.paused) void el.play().catch(() => setError("Couldn't play this file."));
+    if (el?.paused) startPlaying(el);
   }
 
   function openMenu(info: { time: number; x: number; y: number; markerId: string | null }) {

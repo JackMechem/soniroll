@@ -21,6 +21,7 @@ import { useShareSetlist } from "@/lib/shareSetlist";
 import type { Tune } from "@/lib/types";
 import { useChordChartsLibrary } from "@/lib/useChordChartsLibrary";
 import { useSetlists } from "@/lib/useSetlists";
+import { errorMessage } from "@jam-practice/core/errorMessage";
 
 /**
  * One setlist (`/tunes/setlist?id=`), the web side of the mobile app's setlist screen: its tunes in
@@ -90,7 +91,7 @@ export default function SetlistPage({ id }: { id: string }) {
       if (shareId !== setlist.shareId) patch(setlist.id, { shareId });
       if (result === "copied") setMessage({ text: "Link copied — anyone with it can open this setlist." });
     } catch (e) {
-      setMessage({ text: e instanceof Error ? e.message : "Couldn't share that.", error: true });
+      setMessage({ text: errorMessage(e, "Couldn't share that."), error: true });
     } finally {
       setBusy(false);
     }

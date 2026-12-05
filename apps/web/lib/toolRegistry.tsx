@@ -38,6 +38,7 @@ const Recorder = dynamic(() => import("@/components/Recorder"), { loading: PaneL
 const StickControl = dynamic(() => import("@/components/StickControl"), { loading: PaneLoading });
 const Syncopation = dynamic(() => import("@/components/Syncopation"), { loading: PaneLoading });
 const TimeTest = dynamic(() => import("@/components/TimeTest"), { loading: PaneLoading });
+const TempoMeter = dynamic(() => import("@/components/TempoMeter"), { loading: PaneLoading });
 const ScoreWriter = dynamic(() => import("@/components/scorewriter/ScoreWriter"), { loading: PaneLoading });
 
 const ShedLogGate = dynamic(() => import("@/components/practicelog/ShedLogGate"), { loading: PaneLoading });
@@ -110,6 +111,7 @@ const PANE_ROUTES: PaneRoute[] = [
   { path: "/metronome", render: () => <Metronome /> },
   { path: "/random-metric-modulation", render: () => <RandomMetricModulation /> },
   { path: "/tempo-trainer", render: () => <TempoTrainer /> },
+  { path: "/tempo-meter", render: () => <TempoMeter /> },
   { path: "/tuner", render: (query) => <Tuner openTakeId={opt(query, "take")} /> },
   { path: "/slow-downer", render: (query) => <SlowDowner openStored={opt(query, "open")} /> },
   {

@@ -5,6 +5,7 @@ import { type ReactNode, useState } from "react";
 import { api } from "@jam-practice/convex/_generated/api";
 import LoadingSpinner from "@/components/LoadingSpinner";
 import { CloseIcon } from "@/components/tools";
+import { errorMessage } from "@jam-practice/core/errorMessage";
 
 type Flags = {
   maintenance: boolean;
@@ -131,7 +132,7 @@ export default function Mayday() {
   const f = data.flags as Flags;
   const owner = role === "owner";
   const anyOn = f.maintenance || SWITCHES.some((s) => f[s.key]) || !!f.banner;
-  const flip = (patch: Partial<Flags>) => void set({ patch }).catch((e: Error) => setMsg(e.message));
+  const flip = (patch: Partial<Flags>) => void set({ patch }).catch((e: unknown) => setMsg(errorMessage(e)));
   const bannerDraft = banner ?? f.banner;
   const maintDraft = maintText ?? f.maintenanceMessage;
 
@@ -375,7 +376,7 @@ function TypedConfirm({ title, body, word, action, onClose }: { title: string; b
                 await action();
                 onClose();
               } catch (e) {
-                setError(e instanceof Error ? e.message.replace(/^[\s\S]*Uncaught Error: /, "").split("\n")[0] : "Something went wrong.");
+                setError(errorMessage(e, "Something went wrong."));
                 setBusy(false);
               }
             }}

@@ -47,7 +47,7 @@ export default function LessonPage({ pair, id }: { pair: string; id: string }) {
   const [confirm, setConfirm] = useState<{ kind: "lesson" } | { kind: "item"; item: LessonItem } | null>(null);
   const items = useSortedItems(data?.items as LessonItem[] | undefined, filter);
 
-  if (data === undefined)
+  if (pair && data === undefined)
     return (
       <LibraryPage>
         <PageBar crumbs={[{ label: "Lessons", href: "/lessons" }, { label: "Lesson" }]} icon={CapIcon} />

@@ -1,4 +1,4 @@
-import { v } from "convex/values";
+import { ConvexError, v } from "convex/values";
 import { communityHidden } from "./lib/site";
 import { getAuthUserId } from "@convex-dev/auth/server";
 import { mutation, query } from "./_generated/server";
@@ -23,8 +23,8 @@ export const share = mutation({
   },
   handler: async (ctx, { shareId, setlistId, title, description, tunes }) => {
     const userId = await getAuthUserId(ctx);
-    if (!userId) throw new Error("Sign in to share a setlist by link.");
-    if (tunes.length > MAX_TUNES) throw new Error(`Shared setlists are limited to ${MAX_TUNES} tunes.`);
+    if (!userId) throw new ConvexError("Sign in to share a setlist by link.");
+    if (tunes.length > MAX_TUNES) throw new ConvexError(`Shared setlists are limited to ${MAX_TUNES} tunes.`);
     const resolved = await Promise.all(
       (tunes as PublicTune[]).map(async ({ chordChartId, ...tune }) => {
         const { notes: _notes, ...rest } = tune as PublicTune & { notes?: string };
@@ -55,7 +55,7 @@ export const unshare = mutation({
   args: { shareId: v.id("sharedSetlists") },
   handler: async (ctx, { shareId }) => {
     const userId = await getAuthUserId(ctx);
-    if (!userId) throw new Error("Not signed in.");
+    if (!userId) throw new ConvexError("Not signed in.");
     const row = await ctx.db.get(shareId);
     if (row && row.userId === userId) await ctx.db.delete(shareId);
   },

@@ -15,6 +15,7 @@ import { cleanTranscription, emptyTranscription, playerFile, readImportFile, typ
 import { decodeXmlBytes, importMusicXml } from "@/lib/musicXml";
 import { looksLikeZip, readMxl } from "@/lib/mxl";
 import { useBassPlayers, useTranscription } from "@/lib/useBassPlayers";
+import { errorMessage } from "@jam-practice/core/errorMessage";
 
 /** What the Bass players tab imports: MusicXML, or a player / transcription exported from here. */
 const BASS_IMPORT: FileFilter = {
@@ -91,7 +92,7 @@ export default function BassPlayersTab() {
         setView({ kind: "transcription", playerId: pid, transcriptionId: id });
       }
     } catch (err) {
-      setNotice({ text: err instanceof Error ? err.message : "Couldn't import that file.", error: true });
+      setNotice({ text: errorMessage(err, "Couldn't import that file."), error: true });
     }
   };
 

@@ -328,3 +328,26 @@ heights, scrolled, held after Stop; recorded a take and played it: the graph fol
 and 390, light and dark, no console errors or overflow; without the graph the dial looks as before.
 Not verified: a real mic, the desktop app, how smooth it is on a slow phone (an SVG redrawn every
 frame while listening).
+
+### Note Trainer: notes on a staff (FB-37, 2026-12-05)
+
+"Show the note as": Name, Staff or Both (`noteDisplay`), and a Clef (`clef`: For the instrument,
+Treble, Bass, Alto). `components/NoteStaff.tsx` draws a clef and a whole note with VexFlow in the
+theme colour. VexFlow's glyph boxes are a font's whole line height, so the picture is framed from
+the notehead's place around the staff's middle line (at least 4.5 spaces each way, more for ledger
+lines), so the staff holds still from note to note. `staffFor` picks the clef: bass for basses,
+cello, trombone; alto for viola; treble for the other listed melody instruments; keyboards and
+custom ranges bass below middle C, treble from it. Guitar and bass are written an octave up, with
+the 8vb clef. In listen mode with only the staff, the name shows once the note is graded. Verified
+headless for four instruments at 390 and 1440, light and dark.
+
+### Guess the Chord: sing the notes back (FB-39, 2026-12-05)
+
+Answer: Name it (as before) or **Sing it**: sing the chord's notes from the bottom up, one at a time.
+Each note must be held (`holdMs` 210) within the tolerance (`toleranceCents` 50; any octave) to
+count; the mic is deaf while the chord plays and a moment after (`AFTER_CHORD_MS`) unless "Listen
+while it plays" is on. A wrong note held counts against the round (partial), but holding on to the
+note just sung doesn't. No answer timer while singing; Replay, I give up, and on mic trouble "Use
+Name it instead". "Give the root" hides while singing. Mic options (input, sensitivity) on the
+answer panel. Verified end to end with Chromium's fake mic playing a chromatic WAV; not with a real
+voice.

@@ -7,6 +7,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AppState } from 'react-native';
 
 import { useSyncedSettings } from '@/lib/useSyncedSettings';
+import { errorMessage } from '@jam-practice/core/errorMessage';
 
 /**
  * Shed Notes on the phone — the website's `apps/web/lib/useShedNotes.ts`: the same Convex
@@ -117,8 +118,7 @@ export function useNote(id: string | null) {
 
 /** Pulls a friendly message out of a Convex error. */
 export function errorText(e: unknown): string {
-  const msg = e instanceof Error ? e.message : String(e);
-  return msg.replace(/^[\s\S]*?Uncaught Error:\s*/, '').split('\n')[0].trim() || 'Something went wrong.';
+  return errorMessage(e);
 }
 
 export type NoteTemplate = { id: string; name: string; title: string; body: string; updatedAt: number };

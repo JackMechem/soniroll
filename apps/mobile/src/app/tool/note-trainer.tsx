@@ -20,6 +20,13 @@ import {
   spellNote,
 } from '@jam-practice/core/noteSpelling';
 import {
+  CLEF_CHOICES,
+  type ClefChoice,
+  NOTE_DISPLAYS,
+  type NoteDisplay,
+  staffFor,
+} from '@jam-practice/core/noteStaff';
+import {
   type GradeCounts,
   bumpGradeCounts,
   rankWeak,
@@ -36,6 +43,7 @@ import { useSyncedSettings } from '@/lib/useSyncedSettings';
 import { CountdownLabel, ElapsedTimer } from '@/components/CountdownLabel';
 import { Dropdown } from '@/components/Dropdown';
 import { MicrophoneIcon, NoteIcon, StopwatchIcon } from '@/components/icons';
+import { NoteStaff } from '@/components/NoteStaff';
 import { SwitchRow } from '@/components/SwitchRow';
 import {
   Field,
@@ -76,7 +84,9 @@ import { useKeepAwakeWhile } from '@/lib/useKeepAwake';
  * same per-config timed "History" list — all pure logic/data, so it ports essentially 1:1. Laid
  * out like the website's (`components/tool/ear.tsx`): History / Struggles chips (Listen, once
  * there's something in them), the note in its ring, Start, then Timed / Listen and the Range, Time
- * per note, Microphone (Listen) and Sound & display chips.
+ * per note, Microphone (Listen) and Sound & display chips. Sound & display also has "Show the note
+ * as" Name / Staff / Both and the Clef (FB-37): the staff (`components/NoteStaff.tsx`) takes the
+ * name's place in a bigger ring, with the name under it for Both (or once graded in Listen).
  *
  * Settings sync to the account via `useSyncedSettings`, under the *same* key web already uses
  * (`"jam-practice-note-trainer"`) with the same field names wherever the two platforms share a
@@ -206,6 +216,10 @@ const DEFAULT_SETTINGS = {
   history: [] as HistoryEntry[],
   noteStats: {} as Record<string, GradeCounts>,
   accidentalStyle: 'sharp' as AccidentalStyle,
+  // Show each note as its name, on a staff, or both (FB-37), and the clef for the staff — the
+  // website's fields, so the choice carries over.
+  noteDisplay: 'name' as NoteDisplay,
+  clef: 'auto' as ClefChoice,
 };
 
 /** A short neutral click for "Sound feedback" — the same tone/length/gain web's own `playClick`
@@ -258,6 +272,8 @@ function NoteTrainerScreen() {
     ? settings.accidentalStyle
     : 'sharp';
   const sensitivity = settings.sensitivity in SENSITIVITY ? settings.sensitivity : 'normal';
+  const noteDisplay: NoteDisplay = NOTE_DISPLAYS.some((d) => d.value === settings.noteDisplay) ? settings.noteDisplay : 'name';
+  const clefChoice: ClefChoice = CLEF_CHOICES.some((c) => c.value === settings.clef) ? settings.clef : 'auto';
   const toneId = TONES.some((t) => t.value === settings.toneId) ? settings.toneId : DEFAULT_TONE_ID;
   const noteCount = Math.min(MAX_NOTE_COUNT, Math.max(MIN_NOTE_COUNT, Math.round(settings.noteCount)));
   const instrumentId =
@@ -701,6 +717,14 @@ function NoteTrainerScreen() {
   const mainLabel = note ? noteLabel(note, noteSeed) : '?';
   const mainLabelIsDouble = mainLabel.includes('/');
   const glow = running && status ? GRADE_COLOR[status] : null;
+  // On a staff: one spelling ("Both" shows the sharp; "Random" the same one the name would).
+  const staffNote =
+    running && note && noteDisplay !== 'name'
+      ? spellNote(note, accidentalStyle === 'both' ? 'sharp' : accidentalStyle, noteSeed, false)
+      : null;
+  const staff = staffNote ? staffFor(clefChoice, instrumentId, staffNote) : null;
+  // With only the staff, the name shows under it once the note's been graded (listen mode).
+  const nameUnderStaff = staffNote !== null && (noteDisplay === 'both' || (listenMode && status !== null));
   const score = summary ? scoreOf(summary.results) : 0;
   const tally = (grade: Grade) => summary?.results.filter((g) => g === grade).length ?? 0;
   const currentConfig: HistoryConfig = {
@@ -921,8 +945,22 @@ function NoteTrainerScreen() {
         Icon={ToneIcon}
         label="Sound"
         title="Sound & display"
-        value={`${playSound && !listenMode ? (TONES.find((t) => t.value === toneId)?.label ?? 'Played') : 'Silent'}${showNext ? ' · next shown' : ''}`}
+        value={`${playSound && !listenMode ? (TONES.find((t) => t.value === toneId)?.label ?? 'Played') : 'Silent'}${noteDisplay === 'staff' ? ' · staff' : noteDisplay === 'both' ? ' · name + staff' : ''}${showNext ? ' · next shown' : ''}`}
       >
+        <Field
+          label="Show the note as"
+          hint="Its name, the note on a staff (for learning to read music), or both. With only the staff, listen mode shows the name once you've played it."
+        >
+          <PillChoice label="Show the note as" value={noteDisplay} options={NOTE_DISPLAYS} onChange={(v) => updateSettings({ noteDisplay: v })} />
+        </Field>
+        {noteDisplay !== 'name' ? (
+          <Field
+            label="Clef"
+            hint="For the instrument: bass clef for bass, cello and trombone, alto for viola, treble for the rest, and on a keyboard bass clef below middle C. Guitar and bass are written an octave higher than they sound, as their music is."
+          >
+            <PillChoice label="Clef" value={clefChoice} options={CLEF_CHOICES} onChange={(v) => updateSettings({ clef: v })} />
+          </Field>
+        ) : null}
         <SwitchRow
           label="Play note out loud"
           checked={playSound && !listenMode}
@@ -1017,8 +1055,17 @@ function NoteTrainerScreen() {
             </View>
           ) : null}
           <View>
-            <QuizRing size={running ? 168 : IDLE_RING} running={running} timer={noteTimer}>
-              {running ? (
+            <QuizRing size={running ? (noteDisplay !== 'name' ? 208 : 168) : IDLE_RING} running={running} timer={noteTimer}>
+              {staffNote && staff ? (
+                <NoteStaff
+                  note={staffNote}
+                  clef={staff.clef}
+                  octaveUp={staff.octaveUp}
+                  label={`${mainLabel} on the ${staff.clef} clef`}
+                  color={glow ?? undefined}
+                  size={144}
+                />
+              ) : running ? (
                 <Text
                   numberOfLines={1}
                   adjustsFontSizeToFit
@@ -1041,6 +1088,11 @@ function NoteTrainerScreen() {
               </Text>
             ) : null}
           </View>
+          {nameUnderStaff ? (
+            <Text className="font-ui-bold text-2xl font-bold tabular-nums" style={{ color: glow ?? colors.foreground }}>
+              {noteGlyphs(mainLabel)}
+            </Text>
+          ) : null}
           {/* Until there's history, one line of what a round is. */}
           {!running && !(listenMode && history.length) ? (
             <IdleHint>{listenMode ? 'Play each note shown; the mic checks it.' : 'A note shows; play it before the next one.'}</IdleHint>

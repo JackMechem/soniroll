@@ -11,6 +11,7 @@ import { useCallback, useState } from 'react';
 
 import { type DeviceRef, deleteOnDevice, deviceFileUri, downloadToDevice, saveOnDevice } from '@/lib/deviceFiles';
 import { useSyncedSettings } from '@/lib/useSyncedSettings';
+import { errorMessage } from '@jam-practice/core/errorMessage';
 
 /**
  * Files on the phone: the native sibling of the website's `lib/files.ts`, `lib/storagePlan.ts` and
@@ -52,9 +53,8 @@ export function sharedFileUrl(shareId: string) {
 
 /** Turns a Convex error into the sentence inside it. */
 export function errorText(e: unknown, fallback: string): string {
-  if (!(e instanceof Error)) return fallback;
-  const m = /Uncaught Error: (.+?)(?:\n|$)/.exec(e.message);
-  return m ? m[1] : e.message.length < 160 ? e.message : fallback;
+  const text = errorMessage(e, fallback);
+  return text.length < 200 ? text : fallback;
 }
 
 /** Kinds that can live on a device (lesson files, hand-ins and profile images are always online). */

@@ -26,6 +26,7 @@ import {
 } from "@/lib/clickEngine";
 import { convertTempo, defaultAccents, defaultSubAccents } from "@/lib/meterControls";
 import { EMPTY_STRUCTURE, type Structure, sectionAt } from "@/lib/structure";
+import { type Meter, inPool, pickMeter, randomMeterAccents, randomPool } from "@/lib/randomMeters";
 
 export interface MetronomeSettingsInput {
   bpm: number;
@@ -42,6 +43,13 @@ export interface MetronomeSettingsInput {
 export interface MetronomeStructureInput {
   useStructure: boolean;
   structure: Structure;
+}
+
+/** "Random meters" (FB-34): `pool` is the saved keys ("7/8"), `bars` how long each meter lasts. */
+export interface MetronomeRandomInput {
+  on: boolean;
+  pool: readonly string[];
+  bars: number;
 }
 
 export interface MetronomeSnapshot {
@@ -62,6 +70,11 @@ export interface MetronomeSnapshot {
       `structure` from its own synced settings and doesn't need this module to duplicate those
       fields just for its own UI. */
   formIndex: number;
+  /** Random meters: the meter playing (or, stopped, the one it'll start in), the next one, and how
+      many bars are left before it comes in (counting the bar playing). */
+  randomMeter: Meter | null;
+  randomNext: Meter | null;
+  randomBarsLeft: number;
 }
 
 let settings: MetronomeSettingsInput = {
@@ -84,11 +97,26 @@ let currentSub = 0;
 let structFormIndex = 0;
 let structBarsInto = 0;
 let structSeenFirst = false;
+let randomInput: MetronomeRandomInput = { on: false, pool: [], bars: 2 };
+let randCurrent: Meter | null = null;
+let randNext: Meter | null = null;
+let randBarsInto = 0;
+let randSeenFirst = false;
 
 function computeDisplay(): Pick<
   MetronomeSnapshot,
   "displayAccents" | "displaySubdivision" | "displaySubAccents" | "activeSectionName" | "activeSectionBars" | "barInSection"
 > {
+  if (randomInput.on && randCurrent) {
+    return {
+      displayAccents: randomMeterAccents(randCurrent),
+      displaySubdivision: settings.subdivision,
+      displaySubAccents: defaultSubAccents(randCurrent[0], settings.subdivision, []),
+      activeSectionName: null,
+      activeSectionBars: 0,
+      barInSection: 0,
+    };
+  }
   const { useStructure, structure } = structureInput;
   const activeSection =
     useStructure && structure.form.length > 0 ? sectionAt(structure, structFormIndex) : null;
@@ -117,7 +145,17 @@ function computeDisplay(): Pick<
 }
 
 function buildSnapshot(): MetronomeSnapshot {
-  return { running, currentBeat, currentSub, formIndex: structFormIndex, ...computeDisplay() };
+  const on = randomInput.on;
+  return {
+    running,
+    currentBeat,
+    currentSub,
+    formIndex: structFormIndex,
+    randomMeter: on ? randCurrent : null,
+    randomNext: on ? randNext : null,
+    randomBarsLeft: on ? Math.max(1, randomBars() - randBarsInto) : 0,
+    ...computeDisplay(),
+  };
 }
 
 let cachedSnapshot = buildSnapshot();
@@ -163,6 +201,44 @@ export function updateMetronomeStructure(next: MetronomeStructureInput) {
   structureInput = next;
 }
 
+function randomBars(): number {
+  return Math.max(1, Math.round(randomInput.bars) || 1);
+}
+
+/** Random meters: keeps the meter playing (or about to) and the next one inside the pool. Stopped,
+    it picks what a run will start in, so the page can show it before Start. Notifies only when a
+    pick changed (the component's effect calls this; see `updateMetronomeSettings` on loops). */
+export function updateMetronomeRandom(next: MetronomeRandomInput) {
+  randomInput = next;
+  if (!next.on) return;
+  const pool = randomPool(next.pool);
+  let changed = false;
+  if (!running && !inPool(pool, randCurrent)) {
+    randCurrent = pickMeter(pool);
+    changed = true;
+  }
+  if (!inPool(pool, randNext) || (pool.length > 1 && randNext && randCurrent && randNext.join() === randCurrent.join())) {
+    randNext = pickMeter(pool, randCurrent);
+    changed = true;
+  }
+  if (changed) notify();
+}
+
+/** At each bar line while random meters run: after `bars` bars the next meter comes in and a new
+    next one is picked. */
+function advanceRandom() {
+  if (!randSeenFirst) {
+    randSeenFirst = true;
+    return;
+  }
+  randBarsInto += 1;
+  if (randBarsInto < randomBars()) return;
+  const pool = randomPool(randomInput.pool);
+  randCurrent = inPool(pool, randNext) ? randNext : pickMeter(pool, randCurrent);
+  randNext = pickMeter(pool, randCurrent);
+  randBarsInto = 0;
+}
+
 /**
  * Called by the click engine right as it schedules each tick. Off (or with an empty form), this
  * is just the plain single meter, converted from the displayed tempo to an actual click rate via
@@ -183,6 +259,24 @@ function getSettingsForTick(beat: number, sub: number): ClickSettings {
     volume: base.volume,
     soundId: base.soundId,
   });
+
+  if (randomInput.on) {
+    if (beat === 0 && sub === 0) {
+      advanceRandom();
+      notify();
+    }
+    const meter = randCurrent;
+    if (!meter) return plain();
+    return {
+      bpm: base.tempoNoteValue ? convertTempo(base.bpm, base.tempoNoteValue, meter[1]) : base.bpm,
+      beatsPerBar: meter[0],
+      accents: randomMeterAccents(meter),
+      subdivision: base.subdivision,
+      subAccents: defaultSubAccents(meter[0], base.subdivision, []),
+      volume: base.volume,
+      soundId: base.soundId,
+    };
+  }
 
   if (!active || struct.form.length === 0) return plain();
 
@@ -227,6 +321,13 @@ export function startMetronome() {
   structFormIndex = 0;
   structBarsInto = 0;
   structSeenFirst = false;
+  randBarsInto = 0;
+  randSeenFirst = false;
+  if (randomInput.on) {
+    const pool = randomPool(randomInput.pool);
+    if (!inPool(pool, randCurrent)) randCurrent = pickMeter(pool);
+    if (!inPool(pool, randNext)) randNext = pickMeter(pool, randCurrent);
+  }
   running = true;
   engine = startClickEngine([{ getSettings: getSettingsForTick, onBeat: handleBeat }]);
   notify();
@@ -241,5 +342,13 @@ export function stopMetronome() {
   structFormIndex = 0;
   structBarsInto = 0;
   structSeenFirst = false;
+  // The next run starts in the meter that was coming next.
+  if (randomInput.on && randNext) {
+    const pool = randomPool(randomInput.pool);
+    randCurrent = randNext;
+    randNext = pickMeter(pool, randCurrent);
+  }
+  randBarsInto = 0;
+  randSeenFirst = false;
   notify();
 }

@@ -4,6 +4,17 @@ The desktop app's own releases. What's new on the website itself is at
 [soniroll.com/changelog](https://www.soniroll.com/changelog). Each section here becomes the notes
 of the GitHub release for its `desktop-v<version>` tag.
 
+## [0.1.16] - 2026-12-05
+
+- **Tempo Meter**: play anything and see the tempo you're at as it changes, with a graph, your
+  average and range, and how far off a target tempo you are. Record a take to look back at it.
+- **Metronome: Random meters**: the time signature changes every few bars to one you've picked,
+  with the next one shown a bar ahead.
+- **Jam Practice: the chart and a backing track**: the tune's chord chart in the picked key, and
+  the Rhythm Section band counting you off and playing it at the picked tempo.
+- **Guess the Chord: sing it**, and **Note Trainer: notes on a staff**. Everything else in the
+  website's 0.10.20.
+
 ## [0.1.15] - 2026-11-23
 
 - **The PDF editor, rebuilt**: select anything you've added and move, resize, turn, recolour or

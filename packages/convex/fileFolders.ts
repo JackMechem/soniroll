@@ -1,4 +1,4 @@
-import { v } from "convex/values";
+import { ConvexError, v } from "convex/values";
 import { getAuthUserId } from "@convex-dev/auth/server";
 import { mutation, query, type MutationCtx, type QueryCtx } from "./_generated/server";
 import type { Id } from "./_generated/dataModel";
@@ -29,7 +29,7 @@ import { type StoredKind, storedItemById } from "./lib/storage";
 
 async function me(ctx: QueryCtx | MutationCtx) {
   const userId = await getAuthUserId(ctx);
-  if (!userId) throw new Error("Sign in to organise your files.");
+  if (!userId) throw new ConvexError("Sign in to organise your files.");
   return userId;
 }
 
@@ -39,7 +39,7 @@ const itemArg = v.object({ kind: kindArg, id: v.string() });
 const MAX_ITEMS = 500;
 
 async function assertOwned(ctx: QueryCtx, userId: Id<"users">, kind: StoredKind, id: string) {
-  if (!(await ownedItem(ctx, userId, kind, id))) throw new Error("File not found.");
+  if (!(await ownedItem(ctx, userId, kind, id))) throw new ConvexError("File not found.");
 }
 
 // ---------------------------------------------------------------- reading
@@ -139,7 +139,7 @@ export const moveItems = mutation({
   args: { items: v.array(itemArg), folder: v.string() },
   handler: async (ctx, { items, folder }) => {
     const userId = await me(ctx);
-    if (items.length > MAX_ITEMS) throw new Error(`Move up to ${MAX_ITEMS} at a time.`);
+    if (items.length > MAX_ITEMS) throw new ConvexError(`Move up to ${MAX_ITEMS} at a time.`);
     const path = cleanFolder(folder);
     for (const { kind, id } of items) {
       await assertOwned(ctx, userId, kind, id);
@@ -164,7 +164,7 @@ export const tagItems = mutation({
   args: { items: v.array(itemArg), add: v.optional(v.array(v.string())), remove: v.optional(v.array(v.string())) },
   handler: async (ctx, { items, add = [], remove = [] }) => {
     const userId = await me(ctx);
-    if (items.length > MAX_ITEMS) throw new Error(`Tag up to ${MAX_ITEMS} at a time.`);
+    if (items.length > MAX_ITEMS) throw new ConvexError(`Tag up to ${MAX_ITEMS} at a time.`);
     const gone = new Set(remove.map(fileTagKey));
     for (const { kind, id } of items) {
       await assertOwned(ctx, userId, kind, id);
@@ -215,10 +215,10 @@ export const createFolder = mutation({
   handler: async (ctx, args) => {
     const userId = await me(ctx);
     const path = cleanFolder(args.path);
-    if (!path) throw new Error("Give the folder a name.");
+    if (!path) throw new ConvexError("Give the folder a name.");
     const rows = await madeFolders(ctx, userId);
     if (rows.some((r) => r.path === path)) return path;
-    if (rows.length >= MAX_FILE_FOLDERS) throw new Error("That's as many folders as an account can hold.");
+    if (rows.length >= MAX_FILE_FOLDERS) throw new ConvexError("That's as many folders as an account can hold.");
     await ctx.db.insert("fileFolders", { userId, path, createdAt: Date.now() });
     return path;
   },
@@ -233,7 +233,7 @@ export const renameFolder = mutation({
     const from = cleanFolder(args.from);
     const to = cleanFolder(args.to);
     if (!from || !to || from === to) return to;
-    if (to.startsWith(`${from}/`)) throw new Error("A folder can't go inside itself.");
+    if (to.startsWith(`${from}/`)) throw new ConvexError("A folder can't go inside itself.");
     const now = Date.now();
     for (const row of await rowsInFolder(ctx, userId, from, true)) {
       await ctx.db.patch(row._id, { folder: movedFolder(row.folder, from, to), updatedAt: now });

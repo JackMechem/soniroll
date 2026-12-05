@@ -18,6 +18,7 @@ import { Button, EmptyState, ListRow } from '@/components/ui';
 import { useBassPlayers, useTranscription } from '@/lib/useBassPlayers';
 import { useAppTheme } from '@/theme/ThemeProvider';
 import { TextInput } from '@/components/ThemedTextInput';
+import { errorMessage } from '@jam-practice/core/errorMessage';
 
 type View_ = { kind: 'players' } | { kind: 'player'; playerId: string } | { kind: 'transcription'; playerId: string; transcriptionId: string };
 type Prompt = { title: string; initial: string; confirm: string; placeholder?: string; onSubmit: (v: string) => void };
@@ -76,7 +77,7 @@ export function BassPlayersTab() {
       const file = await pickTextFile(['application/json', 'application/xml', 'text/xml', 'application/vnd.recordare.musicxml+xml', '*/*']);
       if (file) await onFile(file.name, file.text);
     } catch (err) {
-      setNotice({ text: err instanceof Error ? err.message : 'Couldn’t import that file.', error: true });
+      setNotice({ text: errorMessage(err, 'Couldn’t import that file.'), error: true });
     }
   };
   const onFile = async (name: string, text: string) => {

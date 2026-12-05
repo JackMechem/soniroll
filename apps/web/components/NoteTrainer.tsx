@@ -13,6 +13,7 @@ import PanelsToggle from "@/components/PanelsToggle";
 import Disclosure from "@/components/Disclosure";
 import CollapsiblePanel from "@/components/CollapsiblePanel";
 import Select from "@/components/Select";
+import NoteStaff, { CLEF_CHOICES, type ClefChoice, staffFor } from "@/components/NoteStaff";
 import {
   FlagIcon,
   MicIcon,
@@ -181,7 +182,17 @@ const DEFAULT_SETTINGS = {
   noteStats: {} as Record<string, GradeCounts>,
   accidentalStyle: "sharp" as AccidentalStyle,
   inputDeviceId: "",
+  // Show each note as its name, on a staff, or both (FB-37), and the clef for the staff.
+  noteDisplay: "name" as NoteDisplay,
+  clef: "auto" as ClefChoice,
 };
+
+type NoteDisplay = "name" | "staff" | "both";
+const NOTE_DISPLAYS: { value: NoteDisplay; label: string }[] = [
+  { value: "name", label: "Name" },
+  { value: "staff", label: "Staff" },
+  { value: "both", label: "Both" },
+];
 
 export default function NoteTrainer() {
   const [settings, updateSettings] = useSyncedSettings(
@@ -248,6 +259,8 @@ export default function NoteTrainer() {
     updateSettings({ inputDeviceId });
   const setSoundFeedback = (soundFeedback: boolean) =>
     updateSettings({ soundFeedback });
+  const noteDisplay: NoteDisplay = NOTE_DISPLAYS.some((d) => d.value === settings.noteDisplay) ? settings.noteDisplay : "name";
+  const clefChoice: ClefChoice = CLEF_CHOICES.some((c) => c.value === settings.clef) ? settings.clef : "auto";
   const [note, setNote] = useState<string | null>(null);
   const [nextNote, setNextNote] = useState<string | null>(null);
   const [running, setRunning] = useState(false);
@@ -814,6 +827,11 @@ export default function NoteTrainer() {
   // to still fit inside the circle.
   const mainLabelIsDouble = mainLabel.includes("/");
   const glow = running && status ? GRADE_COLOR[status] : null;
+  // On a staff: one spelling ("Both" shows the sharp; "Random" the same one the name would).
+  const staffNote = running && note && noteDisplay !== "name" ? spellNote(note, accidentalStyle === "both" ? "sharp" : accidentalStyle, noteSeed, false) : null;
+  const staff = staffNote ? staffFor(clefChoice, instrumentId, staffNote) : null;
+  // With only the staff, the name shows under it once the note's been graded (listen mode).
+  const nameUnderStaff = staffNote !== null && (noteDisplay === "both" || (listenMode && status !== null));
   // The countdown ring only makes sense while a timer is actually running down.
   // A max-time timer now always runs while a session is active, even in "next note when
   // correct" mode, so the ring can just track `running`.
@@ -1248,6 +1266,20 @@ export default function NoteTrainer() {
             title="Sound & display"
             icon={SlidersIcon}
           >
+            <div className="flex flex-col gap-1 text-sm">
+              <span className="font-medium text-muted">Show the note as</span>
+              <Segmented label="Show the note as" value={noteDisplay} onChange={(v) => updateSettings({ noteDisplay: v })} options={NOTE_DISPLAYS} />
+              <Hint>Its name, the note on a staff (for learning to read music), or both. With only the staff, listen mode shows the name once you&apos;ve played it.</Hint>
+            </div>
+
+            {noteDisplay !== "name" && (
+              <label className="flex flex-col gap-1 text-sm">
+                <span className="font-medium text-muted">Clef</span>
+                <Select value={clefChoice} onChange={(v) => updateSettings({ clef: v })} options={CLEF_CHOICES} />
+                <Hint>For the instrument: bass clef for bass, cello and trombone, alto for viola, treble for the rest, and on a keyboard bass clef below middle C. Guitar and bass are written an octave higher than they sound, as their music is.</Hint>
+              </label>
+            )}
+
             <SwitchRow
               label="Play note out loud"
               checked={playSound && !listenMode}
@@ -1295,9 +1327,19 @@ export default function NoteTrainer() {
           </div>
         )}
         <div className="relative">
-          <div className="relative flex h-40 w-40 items-center justify-center sm:h-48 sm:w-48">
+          <div className={`relative flex items-center justify-center ${noteDisplay !== "name" ? "h-52 w-52 sm:h-60 sm:w-60" : "h-40 w-40 sm:h-48 sm:w-48"}`}>
             {!running && <span aria-hidden className={IDLE_RING} />}
             <CountdownRing active={showCountdown} timerRef={noteTimerRef} />
+            {staffNote && staff ? (
+              <NoteStaff
+                note={staffNote}
+                clef={staff.clef}
+                octaveUp={staff.octaveUp}
+                label={`${mainLabel} on the ${staff.clef} clef`}
+                color={glow ?? undefined}
+                className="relative z-10 h-36 w-36 transition-colors duration-200 sm:h-44 sm:w-44"
+              />
+            ) : (
             <p
               className={!running ? IDLE_MARK : `relative z-10 font-bold in-[.classic-look]:font-extrabold tabular-nums transition-colors duration-200 ${
                 mainLabelIsDouble
@@ -1314,7 +1356,13 @@ export default function NoteTrainer() {
             >
               {mainLabel}
             </p>
+            )}
           </div>
+          {nameUnderStaff && (
+            <p className="mt-1 text-center text-2xl font-bold tabular-nums transition-colors duration-200" style={glow ? { color: glow } : undefined}>
+              {mainLabel}
+            </p>
+          )}
           {showNext && nextNote && running && (
             <span
               aria-label={`Next note ${noteLabel(nextNote, noteSeed + 1)}`}

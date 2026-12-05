@@ -243,6 +243,9 @@ export type RhythmSectionStart = {
   /** How many times through the form; 0 = keep going until stopped (always, with no chart). */
   choruses: number;
   countIn: boolean;
+  /** How many bars the count-in lasts (default 1); Jam Practice counts in with its own count-off
+      length. */
+  countInBars?: number;
   click: boolean;
   clickVolume: number;
   swing: BassSwing;
@@ -285,7 +288,7 @@ export function startRhythmSection(opts: RhythmSectionStart): RhythmSectionRun {
   let groove = opts.groove;
   let grooveOpts = opts.grooveOpts;
   const firstBeats = song ? (harmony[playbackOrder(song.bars, false)[0] ?? 0]?.beats ?? 4) : groove.beats;
-  const countIn = opts.countIn ? firstBeats : 0;
+  const countIn = opts.countIn ? firstBeats * Math.max(1, Math.round(opts.countInBars ?? 1)) : 0;
 
   let bpm = opts.bpm;
   let click = opts.click;
@@ -533,10 +536,12 @@ export function startRhythmSection(opts: RhythmSectionStart): RhythmSectionRun {
       const b = nextBeat++;
       const at = timeOf(b);
       if (b < 0) {
-        // The count-in: the closed hi-hat with the drums, else a click.
+        // The count-in: the closed hi-hat with the drums, else a click. Each count-in bar's first
+        // beat is the louder one.
+        const downbeat = (b + countIn) % firstBeats === 0;
         if (drumsOn && kitReady())
-          playDrum('sticks', 'hhClosed', at, b === -countIn ? 0.75 : 0.55, undefined, undefined, gains.hhClosed ?? 1);
-        else scheduleClick(ctx, at, 'triangle', b === -countIn ? 1600 : 1100, 0.35, 0.05);
+          playDrum('sticks', 'hhClosed', at, downbeat ? 0.75 : 0.55, undefined, undefined, gains.hhClosed ?? 1);
+        else scheduleClick(ctx, at, 'triangle', downbeat ? 1600 : 1100, 0.35, 0.05);
       } else {
         const info = beats[b];
         if (click && !drumsOn && info && info.beatsInBar % 2 === 0 && info.beatInBar % 2 === 1) {

@@ -1,6 +1,6 @@
 import { Doc, Id } from "./_generated/dataModel";
 import { ActionCtx, MutationCtx, action, internalMutation, query } from "./_generated/server";
-import { v } from "convex/values";
+import { ConvexError, v } from "convex/values";
 import { deleteLessonsFor } from "./lessons";
 import {
   createAccount,
@@ -72,9 +72,13 @@ export const storeConfirmation = internalMutation({
   },
 });
 
-/** Checks a submitted code against the stored hash (throwing a plain, honest error either way —
-    wrong code and expired code look the same to the caller, which is the usual practice for this
-    kind of check) and consumes it (deletes the row) so it can't be reused. */
+const MAX_CODE_ATTEMPTS = 5;
+const CODE_ERROR = "That code is invalid or has expired — request a new one.";
+
+/** Checks a submitted code against the stored hash and consumes it (deletes the row) so it can't
+    be reused. False for a wrong or expired code (the caller throws `CODE_ERROR` either way — the
+    usual practice for this kind of check); five wrong tries delete the code. */
+
 export const consumeConfirmation = internalMutation({
   args: {
     userId: v.id("users"),
@@ -86,10 +90,17 @@ export const consumeConfirmation = internalMutation({
       .query("pendingConfirmations")
       .withIndex("by_user_kind", (q) => q.eq("userId", userId).eq("kind", kind))
       .unique();
-    if (!row || row.expiresAt < Date.now() || row.codeHash !== codeHash) {
-      throw new Error("That code is invalid or has expired — request a new one.");
+    if (!row || row.expiresAt < Date.now()) return false;
+    if (row.codeHash !== codeHash) {
+      // A few tries, then the code is gone, so it can't be guessed. (Returns rather than throws,
+      // or the count would be rolled back with the error.)
+      const attempts = (row.attempts ?? 0) + 1;
+      if (attempts >= MAX_CODE_ATTEMPTS) await ctx.db.delete(row._id);
+      else await ctx.db.patch(row._id, { attempts });
+      return false;
     }
     await ctx.db.delete(row._id);
+    return true;
   },
 });
 
@@ -135,13 +146,13 @@ export const requestDeleteConfirmation = action({
   args: { password: v.string() },
   handler: async (ctx, { password }) => {
     const userId = await getAuthUserId(ctx);
-    if (!userId) throw new Error("Not signed in.");
+    if (!userId) throw new ConvexError("Not signed in.");
     const providers = await ctx.runQuery(api.account.linkedProviders);
     if (!providers.includes("password")) {
-      throw new Error("This account doesn't have a password — delete it directly instead.");
+      throw new ConvexError("This account doesn't have a password — delete it directly instead.");
     }
     const user = await ctx.runQuery(api.users.current);
-    if (!user?.email) throw new Error("This account doesn't have an email on file.");
+    if (!user?.email) throw new ConvexError("This account doesn't have an email on file.");
     await retrieveAccount(ctx, {
       provider: "password",
       account: { id: user.email, secret: password },
@@ -155,12 +166,13 @@ export const confirmDelete = action({
   args: { code: v.string() },
   handler: async (ctx, { code }) => {
     const userId = await getAuthUserId(ctx);
-    if (!userId) throw new Error("Not signed in.");
-    await ctx.runMutation(internal.account.consumeConfirmation, {
+    if (!userId) throw new ConvexError("Not signed in.");
+    const ok = await ctx.runMutation(internal.account.consumeConfirmation, {
       userId,
       kind: "deleteAccount",
       codeHash: await hashCode(code),
     });
+    if (!ok) throw new ConvexError(CODE_ERROR);
     await ctx.runMutation(internal.account.performDelete, { userId });
   },
 });
@@ -175,10 +187,10 @@ export const deleteAccount = action({
   args: {},
   handler: async (ctx) => {
     const userId = await getAuthUserId(ctx);
-    if (!userId) throw new Error("Not signed in.");
+    if (!userId) throw new ConvexError("Not signed in.");
     const providers = await ctx.runQuery(api.account.linkedProviders);
     if (providers.includes("password")) {
-      throw new Error(
+      throw new ConvexError(
         "This account has a password, so deleting it needs an emailed confirmation code.",
       );
     }
@@ -314,6 +326,22 @@ export const performDelete = internalMutation({
       .collect();
     for (const row of fileFolders) await ctx.db.delete(row._id);
 
+    // Chord charts and their folders (in background batches; a library can hold thousands).
+    await ctx.scheduler.runAfter(0, internal.chordCharts.purgeUser, { userId });
+
+    for (const row of await ctx.db
+      .query("sentEmails")
+      .withIndex("by_user_at", (q) => q.eq("userId", userId))
+      .collect())
+      await ctx.db.delete(row._id);
+
+    // Practice Timer sessions.
+    for (const row of await ctx.db
+      .query("practiceSessions")
+      .withIndex("by_user", (q) => q.eq("userId", userId))
+      .collect())
+      await ctx.db.delete(row._id);
+
     // Score Writer scores.
     const scores = await ctx.db
       .query("scores")
@@ -427,12 +455,12 @@ export const requestPasswordConfirmation = action({
   args: { currentPassword: v.optional(v.string()) },
   handler: async (ctx, { currentPassword }) => {
     const userId = await getAuthUserId(ctx);
-    if (!userId) throw new Error("Not signed in.");
+    if (!userId) throw new ConvexError("Not signed in.");
     const providers = await ctx.runQuery(api.account.linkedProviders);
     const user = await ctx.runQuery(api.users.current);
-    if (!user?.email) throw new Error("Your account needs an email on file first.");
+    if (!user?.email) throw new ConvexError("Your account needs an email on file first.");
     if (providers.includes("password")) {
-      if (!currentPassword) throw new Error("Enter your current password.");
+      if (!currentPassword) throw new ConvexError("Enter your current password.");
       await retrieveAccount(ctx, {
         provider: "password",
         account: { id: user.email, secret: currentPassword },
@@ -454,15 +482,16 @@ export const confirmPassword = action({
   args: { code: v.string(), newPassword: v.string() },
   handler: async (ctx, { code, newPassword }) => {
     const userId = await getAuthUserId(ctx);
-    if (!userId) throw new Error("Not signed in.");
-    await ctx.runMutation(internal.account.consumeConfirmation, {
+    if (!userId) throw new ConvexError("Not signed in.");
+    const ok = await ctx.runMutation(internal.account.consumeConfirmation, {
       userId,
       kind: "password",
       codeHash: await hashCode(code),
     });
+    if (!ok) throw new ConvexError(CODE_ERROR);
     const providers = await ctx.runQuery(api.account.linkedProviders);
     const user = await ctx.runQuery(api.users.current);
-    if (!user?.email) throw new Error("Your account needs an email on file first.");
+    if (!user?.email) throw new ConvexError("Your account needs an email on file first.");
     if (providers.includes("password")) {
       await modifyAccountCredentials(ctx, {
         provider: "password",
@@ -478,7 +507,7 @@ export const confirmPassword = action({
         shouldLinkViaEmail: true,
       });
       if (linkedUser._id !== userId) {
-        throw new Error(
+        throw new ConvexError(
           "Something went wrong setting your password — please try again, or contact support before retrying.",
         );
       }
@@ -494,11 +523,11 @@ export const disconnectGoogle = action({
   args: {},
   handler: async (ctx) => {
     const userId = await getAuthUserId(ctx);
-    if (!userId) throw new Error("Not signed in.");
+    if (!userId) throw new ConvexError("Not signed in.");
     const providers = await ctx.runQuery(api.account.linkedProviders);
-    if (!providers.includes("google")) throw new Error("Google isn't connected.");
+    if (!providers.includes("google")) throw new ConvexError("Google isn't connected.");
     if (!providers.includes("password")) {
-      throw new Error("Set a password first, so you don't lose access to your account.");
+      throw new ConvexError("Set a password first, so you don't lose access to your account.");
     }
     await ctx.runMutation(internal.account.performProviderDelete, { userId, provider: "google" });
   },

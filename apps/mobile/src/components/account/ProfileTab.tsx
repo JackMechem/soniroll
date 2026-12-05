@@ -14,6 +14,7 @@ import { useAppTheme } from '@/theme/ThemeProvider';
 import { TextInput } from '@/components/ThemedTextInput';
 
 import { AvatarUpload } from './AvatarUpload';
+import { errorMessage } from '@jam-practice/core/errorMessage';
 
 /**
  * The native sibling of `apps/web/components/PublicProfileEditor.tsx` — username, picture,
@@ -90,7 +91,7 @@ export function ProfileTab() {
       await upsertProfile({ username: normalizedUsername, instruments, isPublic });
       setSaved(true);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Couldn't save your profile.");
+      setError(errorMessage(err, "Couldn't save your profile."));
     } finally {
       setSaving(false);
     }

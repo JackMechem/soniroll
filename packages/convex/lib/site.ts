@@ -1,3 +1,4 @@
+import { ConvexError } from "convex/values";
 import type { QueryCtx } from "../_generated/server";
 import { isStaff } from "./roles";
 
@@ -51,5 +52,5 @@ export async function communityHidden(ctx: QueryCtx): Promise<boolean> {
 }
 
 export async function assertUploadsOpen(ctx: QueryCtx) {
-  if ((await siteFlags(ctx)).uploadsPaused) throw new Error("Uploads are paused right now. Try again a bit later.");
+  if ((await siteFlags(ctx)).uploadsPaused) throw new ConvexError("Uploads are paused right now. Try again a bit later.");
 }

@@ -21,6 +21,7 @@ import { Button, EmptyState, IconButton, ListRow } from '@/components/ui';
 import { newScore, useScore, useScoreActions, useScoreList, type ScoreMeta } from '@/lib/useScores';
 import { useAppTheme } from '@/theme/ThemeProvider';
 import { TextInput } from '@/components/ThemedTextInput';
+import { errorMessage } from '@jam-practice/core/errorMessage';
 
 const FILE_FORMAT = 'soniroll.score';
 const ScoreIcon = NAV_LINK_ICONS['/score-writer'];
@@ -60,7 +61,7 @@ function ScoreList({ onOpen }: { onOpen: (id: string) => void }) {
     try {
       onOpen(await create(data ?? newScore()));
     } catch (e) {
-      setError((e as Error).message);
+      setError(errorMessage(e));
     }
   }
   async function importFile() {
@@ -69,7 +70,7 @@ function ScoreList({ onOpen }: { onOpen: (id: string) => void }) {
     try {
       file = await pickTextFile(['application/json', 'text/plain', '*/*']);
     } catch (e) {
-      setError((e as Error).message);
+      setError(errorMessage(e));
       return;
     }
     if (!file) return;

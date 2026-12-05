@@ -1,4 +1,4 @@
-import { v } from "convex/values";
+import { ConvexError, v } from "convex/values";
 import { getAuthUserId } from "@convex-dev/auth/server";
 import type { Id } from "./_generated/dataModel";
 import { mutation, query, type MutationCtx, type QueryCtx } from "./_generated/server";
@@ -14,13 +14,13 @@ const MAX_TEXT = 4000;
 
 async function me(ctx: QueryCtx | MutationCtx) {
   const userId = await getAuthUserId(ctx);
-  if (!userId) throw new Error("Sign in to save bass players.");
+  if (!userId) throw new ConvexError("Sign in to save bass players.");
   return userId;
 }
 
 async function ownPlayer(ctx: QueryCtx | MutationCtx, userId: Id<"users">, playerId: Id<"bassPlayers">) {
   const player = await ctx.db.get(playerId);
-  if (!player || player.userId !== userId) throw new Error("That player isn't yours.");
+  if (!player || player.userId !== userId) throw new ConvexError("That player isn't yours.");
   return player;
 }
 
@@ -159,7 +159,7 @@ export const saveTranscription = mutation({
   handler: async (ctx, args) => {
     const userId = await me(ctx);
     const row = await ctx.db.get(args.transcriptionId);
-    if (!row || row.userId !== userId) throw new Error("That transcription isn't yours.");
+    if (!row || row.userId !== userId) throw new ConvexError("That transcription isn't yours.");
     await ctx.db.patch(args.transcriptionId, {
       data: args.data,
       title: titleOf(args.data),
@@ -174,7 +174,7 @@ export const moveTranscription = mutation({
   handler: async (ctx, args) => {
     const userId = await me(ctx);
     const row = await ctx.db.get(args.transcriptionId);
-    if (!row || row.userId !== userId) throw new Error("That transcription isn't yours.");
+    if (!row || row.userId !== userId) throw new ConvexError("That transcription isn't yours.");
     await ownPlayer(ctx, userId, args.playerId);
     await ctx.db.patch(args.transcriptionId, { playerId: args.playerId, updatedAt: Date.now() });
   },

@@ -1,4 +1,4 @@
-import { v } from "convex/values";
+import { ConvexError, v } from "convex/values";
 import { assertUploadsOpen } from "./lib/site";
 import { MAX_FILE_BYTES, assertFits, assertHasRoom, assertPlanForOnline } from "./lib/storage";
 import { cleanDevice } from "./files";
@@ -55,7 +55,7 @@ export const generateUploadUrl = mutation({
   handler: async (ctx) => {
     await assertUploadsOpen(ctx);
     const userId = await getAuthUserId(ctx);
-    if (!userId) throw new Error("Sign in to save recordings.");
+    if (!userId) throw new ConvexError("Sign in to save recordings.");
     // Recordings and songs only go online with a storage plan.
     await assertPlanForOnline(ctx, userId);
     await assertHasRoom(ctx, userId);
@@ -82,7 +82,7 @@ export const create = mutation({
   },
   handler: async (ctx, args) => {
     const userId = await getAuthUserId(ctx);
-    if (!userId) throw new Error("Sign in to save recordings.");
+    if (!userId) throw new ConvexError("Sign in to save recordings.");
     let where: { storageId: Id<"_storage"> } | { device: { key: string; label: string }; size: number };
     if (args.storageId) {
       await assertPlanForOnline(ctx, userId, args.storageId);
@@ -90,9 +90,9 @@ export const create = mutation({
       where = { storageId: args.storageId };
     } else if (args.device) {
       const size = Math.max(0, Math.round(args.size ?? 0));
-      if (size > MAX_FILE_BYTES) throw new Error(`Recordings can be up to ${MAX_FILE_BYTES / (1024 * 1024)} MB.`);
+      if (size > MAX_FILE_BYTES) throw new ConvexError(`Recordings can be up to ${MAX_FILE_BYTES / (1024 * 1024)} MB.`);
       where = { device: cleanDevice(args.device), size };
-    } else throw new Error("The recording didn't arrive — try again.");
+    } else throw new ConvexError("The recording didn't arrive — try again.");
     const now = Date.now();
     return await ctx.db.insert("recordings", {
       userId,
@@ -172,8 +172,11 @@ export const listForRoutine = query({
 });
 
 export const get = query({
-  args: { id: v.id("recordings") },
-  handler: async (ctx, { id }) => {
+  // Ids arrive from links, so strings: a mangled one finds nothing instead of throwing.
+  args: { id: v.string() },
+  handler: async (ctx, args) => {
+    const id = ctx.db.normalizeId("recordings", args.id);
+    if (!id) return null;
     const userId = await getAuthUserId(ctx);
     const row = await ctx.db.get(id);
     if (!userId || !row || row.userId !== userId) return null;
@@ -197,7 +200,7 @@ export const update = mutation({
   handler: async (ctx, { id, name, notes, tuneId, mix, logDate, routineId, taskId }) => {
     const userId = await getAuthUserId(ctx);
     const row = await ctx.db.get(id);
-    if (!userId || !row || row.userId !== userId) throw new Error("Recording not found.");
+    if (!userId || !row || row.userId !== userId) throw new ConvexError("Recording not found.");
     await ctx.db.patch(id, {
       ...(name !== undefined ? { name: name.trim().slice(0, MAX_NAME) || "Recording" } : {}),
       ...(notes !== undefined ? { notes: notes.slice(0, MAX_NOTES) } : {}),

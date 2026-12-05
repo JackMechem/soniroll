@@ -19,6 +19,7 @@ import type { Tune } from "@/lib/types";
 import { useSetlists } from "@/lib/useSetlists";
 import { SIGN_IN_PATH } from "@/lib/landing";
 import { useSiteStatus } from "@/lib/useSiteStatus";
+import { errorMessage } from "@jam-practice/core/errorMessage";
 
 /**
  * Posting to Community, as a full page (reached from Community's + or a setlist's "Post to
@@ -73,7 +74,7 @@ export default function NewPostPage({ setlistId }: { setlistId?: string }) {
       });
       router.replace(`/post/${id}`);
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Couldn't post that.");
+      setError(errorMessage(e, "Couldn't post that."));
       setPosting(false);
     }
   }

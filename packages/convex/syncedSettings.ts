@@ -1,4 +1,4 @@
-import { v } from "convex/values";
+import { ConvexError, v } from "convex/values";
 import { getAuthUserId } from "@convex-dev/auth/server";
 import { mutation, query } from "./_generated/server";
 
@@ -27,7 +27,7 @@ export const set = mutation({
   args: { key: v.string(), value: v.string() },
   handler: async (ctx, { key, value }) => {
     const userId = await getAuthUserId(ctx);
-    if (!userId) throw new Error("Not signed in");
+    if (!userId) throw new ConvexError("Not signed in");
     const existing = await ctx.db
       .query("syncedSettings")
       .withIndex("by_user_key", (q) => q.eq("userId", userId).eq("key", key))

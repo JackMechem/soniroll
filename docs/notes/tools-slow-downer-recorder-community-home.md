@@ -412,3 +412,14 @@ Web only (the mobile Slow Downer is unchanged).
   no horizontal overflow, no console errors. `tsc` (web, desktop) and `eslint` pass.
 - **Not verified:** a real mouse/finger (only synthetic events), Safari/WebKit and the desktop app,
   audio by ear, keyboards that need Shift for digits.
+
+### Slow Downer: the playhead moving before the sound on Firefox (FB-38, 2026-12-05)
+
+Firefox (seen on Windows) opens a new audio output each time a media element starts playing; until
+it's ready (around half a second) the element's clock runs on with no sound. `lib/mediaRoute.ts`
+captures the element into an AudioContext that stays open (`createMediaElementSource` → gain →
+output; the volume moves to the gain node), so play starts at once. Firefox only; anything that
+throws (the desktop's Web Audio bridge can't take a media element) falls back to the element. An
+element can be captured once ever, so the graph is kept per element (`WeakMap`), which also
+survives React's dev remount; unmount and "no file" only suspend the context. **Not verified on
+Firefox** (no Firefox here): Chromium is unchanged by design.

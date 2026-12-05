@@ -27,6 +27,7 @@ import { ToolSheet } from '@/components/tool/SettingChip';
 import { Button } from '@/components/ui';
 import type { ProgressShareRequest } from '@/lib/progressShare';
 import { useAppTheme } from '@/theme/ThemeProvider';
+import { errorMessage } from '@jam-practice/core/errorMessage';
 
 const KIND_OPTIONS: { value: ProgressCardKind; label: string }[] = [
   { value: 'streak', label: 'Streak' },
@@ -42,7 +43,7 @@ const RANGE_OPTIONS: { value: ProgressCardRange; label: string }[] = [
   { value: 'year', label: 'Year' },
 ];
 
-const errorText = (e: unknown, fallback: string) => (e instanceof Error ? e.message.replace(/^.*Uncaught Error: /, '').split('\n')[0] : fallback);
+const errorText = (e: unknown, fallback: string) => errorMessage(e, fallback);
 
 /**
  * "Share your progress" on the phone (the website's `ProgressShareDialog`): pick a card — Streak,

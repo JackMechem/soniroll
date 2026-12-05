@@ -1,4 +1,4 @@
-import { v } from "convex/values";
+import { ConvexError, v } from "convex/values";
 import { getAuthUserId } from "@convex-dev/auth/server";
 import { action, internalMutation, internalQuery, mutation, query, type QueryCtx } from "./_generated/server";
 import { internal } from "./_generated/api";
@@ -121,8 +121,8 @@ export const saveAvailability = mutation({
   },
   handler: async (ctx, args) => {
     const userId = await getAuthUserId(ctx);
-    if (!userId) throw new Error("Sign in to set your availability.");
-    if (!isValidTimeZone(args.timeZone)) throw new Error("That time zone isn't one we know.");
+    if (!userId) throw new ConvexError("Sign in to set your availability.");
+    if (!isValidTimeZone(args.timeZone)) throw new ConvexError("That time zone isn't one we know.");
     const clean = cleanAvailability(args, args.timeZone);
     const row = await avRow(ctx, userId);
     const doc = { ...clean, updatedAt: Date.now() };
@@ -440,8 +440,8 @@ export const createOffer = internalMutation({
   args: { userId: v.id("users"), lessonId: v.id("lessonStudents"), slots: v.array(slotArg), message: v.string(), email: v.optional(v.string()), tz: v.string() },
   handler: async (ctx, { userId, lessonId, slots, message, email, tz }) => {
     const row = await ctx.db.get(lessonId);
-    if (!row || row.teacherId !== userId) throw new Error("That student isn't one of yours.");
-    if (!(await featuresOf(ctx, userId)).scheduling) throw new Error("Lesson booking is switched off in your lesson settings.");
+    if (!row || row.teacherId !== userId) throw new ConvexError("That student isn't one of yours.");
+    if (!(await featuresOf(ctx, userId)).scheduling) throw new ConvexError("Lesson booking is switched off in your lesson settings.");
     const now = Date.now();
     const clean = slots
       .filter(validSlot)
@@ -449,14 +449,14 @@ export const createOffer = internalMutation({
       .sort((a, b) => a.start - b.start)
       .filter((s, i, a) => i === 0 || s.start !== a[i - 1].start)
       .slice(0, MAX_OFFER_SLOTS);
-    if (clean.length === 0) throw new Error("Pick at least one time in the future.");
+    if (clean.length === 0) throw new ConvexError("Pick at least one time in the future.");
     // Keep a time zone on file for the teacher's emails, even before they set their hours.
     if (!(await avRow(ctx, userId)) && isValidTimeZone(tz)) {
       await ctx.db.insert("lessonAvailability", { teacherId: userId, ...cleanAvailability({ timeZone: tz }, tz), updatedAt: now });
     }
     const studentUser = row.studentId ? await ctx.db.get(row.studentId) : null;
     const to = (email ?? "").trim().toLowerCase() || studentUser?.email || row.inviteEmail || null;
-    if (to && (!EMAIL_RE.test(to) || to.length > 200)) throw new Error("That doesn't look like an email address.");
+    if (to && (!EMAIL_RE.test(to) || to.length > 200)) throw new ConvexError("That doesn't look like an email address.");
     const token = newToken();
     const offerId = await ctx.db.insert("lessonOffers", {
       teacherId: userId,
@@ -493,9 +493,15 @@ export const offerTimes = action({
   args: { lessonId: v.id("lessonStudents"), slots: v.array(slotArg), message: v.string(), email: v.optional(v.string()), tz: v.string() },
   handler: async (ctx, args): Promise<{ token: string; sentTo: string | null; emailFailed: boolean }> => {
     const userId = await getAuthUserId(ctx);
-    if (!userId) throw new Error("Sign in to offer times.");
+    if (!userId) throw new ConvexError("Sign in to offer times.");
     const o = await ctx.runMutation(internal.lessonSchedule.createOffer, { userId, ...args });
     if (!o.to) return { token: o.token, sentTo: null, emailFailed: false };
+    // Over the cap: the offer stands (its link works); the email just isn't sent.
+    const allowed = await ctx.runMutation(internal.emailQuota.take, { userId }).then(
+      () => true,
+      () => false,
+    );
+    if (!allowed) return { token: o.token, sentTo: o.to, emailFailed: true };
     const link = `${site()}/lessons/book?offer=${o.token}`;
     const zone = zoneName(o.tz, o.slots[0].start);
     const list = o.slots.map((s) => formatSlot(s, o.tz));
@@ -531,7 +537,7 @@ export const withdrawOffer = mutation({
   handler: async (ctx, { offerId }) => {
     const userId = await getAuthUserId(ctx);
     const o = await ctx.db.get(offerId);
-    if (!userId || !o || o.teacherId !== userId) throw new Error("That offer isn't yours.");
+    if (!userId || !o || o.teacherId !== userId) throw new ConvexError("That offer isn't yours.");
     if (o.status === "open") await ctx.db.patch(offerId, { status: "withdrawn" });
   },
 });
@@ -543,17 +549,17 @@ export const bookFromOffer = internalMutation({
       .query("lessonOffers")
       .withIndex("by_token", (q) => q.eq("token", token))
       .first();
-    if (!o) throw new Error("This link doesn't work anymore — ask your teacher for new times.");
-    if (o.status === "booked") throw new Error("A time from this offer is already booked.");
-    if (o.status !== "open") throw new Error("Your teacher took these times back — ask them for new ones.");
-    if (userId === o.teacherId) throw new Error("These are times you offered — send the link to your student.");
-    if (!(await featuresOf(ctx, o.teacherId)).scheduling) throw new Error("Your teacher isn't booking lessons here right now.");
+    if (!o) throw new ConvexError("This link doesn't work anymore — ask your teacher for new times.");
+    if (o.status === "booked") throw new ConvexError("A time from this offer is already booked.");
+    if (o.status !== "open") throw new ConvexError("Your teacher took these times back — ask them for new ones.");
+    if (userId === o.teacherId) throw new ConvexError("These are times you offered — send the link to your student.");
+    if (!(await featuresOf(ctx, o.teacherId)).scheduling) throw new ConvexError("Your teacher isn't booking lessons here right now.");
     const slot = o.slots.find((s) => s.start === start);
     const now = Date.now();
-    if (!slot || slot.start <= now) throw new Error("That time isn't available anymore.");
-    if ((await busyOf(ctx, o.teacherId, now)).some((b) => slotsOverlap(b, slot))) throw new Error("Someone just took that time — pick another.");
+    if (!slot || slot.start <= now) throw new ConvexError("That time isn't available anymore.");
+    if ((await busyOf(ctx, o.teacherId, now)).some((b) => slotsOverlap(b, slot))) throw new ConvexError("Someone just took that time — pick another.");
     const row = await ctx.db.get(o.lessonId);
-    if (!row) throw new Error("This link doesn't work anymore.");
+    if (!row) throw new ConvexError("This link doesn't work anymore.");
     const cleanEmail = (email ?? "").trim().toLowerCase();
     const bookingId = await ctx.db.insert("lessonBookings", {
       teacherId: o.teacherId,
@@ -594,19 +600,19 @@ export const createRequest = internalMutation({
   args: { userId: v.id("users"), lessonId: v.id("lessonStudents"), slot: slotArg, note: v.string(), tz: v.optional(v.string()) },
   handler: async (ctx, { userId, lessonId, slot, note, tz }) => {
     const row = await ctx.db.get(lessonId);
-    if (!row || row.studentId !== userId) throw new Error("You're not this teacher's student.");
-    if (!(await featuresOf(ctx, row.teacherId)).scheduling) throw new Error("Your teacher isn't booking lessons here right now.");
+    if (!row || row.studentId !== userId) throw new ConvexError("You're not this teacher's student.");
+    if (!(await featuresOf(ctx, row.teacherId)).scheduling) throw new ConvexError("Your teacher isn't booking lessons here right now.");
     const av = avFrom(await avRow(ctx, row.teacherId));
-    if (!av || !av.allowRequests || av.windows.length === 0) throw new Error("Your teacher isn't taking lesson requests right now.");
+    if (!av || !av.allowRequests || av.windows.length === 0) throw new ConvexError("Your teacher isn't taking lesson requests right now.");
     const now = Date.now();
     const mine = await ctx.db
       .query("lessonBookings")
       .withIndex("by_lesson", (q) => q.eq("lessonId", lessonId))
       .collect();
     if (mine.filter((b) => b.status === "requested" && b.start > now).length >= MAX_PENDING_REQUESTS) {
-      throw new Error(`You already have ${MAX_PENDING_REQUESTS} requests waiting — wait for your teacher to answer.`);
+      throw new ConvexError(`You already have ${MAX_PENDING_REQUESTS} requests waiting — wait for your teacher to answer.`);
     }
-    if (!validSlot(slot) || !isOpenSlot(av, await busyOf(ctx, row.teacherId, now), now, slot)) throw new Error("That time isn't open anymore — pick another.");
+    if (!validSlot(slot) || !isOpenSlot(av, await busyOf(ctx, row.teacherId, now), now, slot)) throw new ConvexError("That time isn't open anymore — pick another.");
     return ctx.db.insert("lessonBookings", {
       teacherId: row.teacherId,
       lessonId,
@@ -628,7 +634,7 @@ export const requestLesson = action({
   args: { lessonId: v.id("lessonStudents"), slot: slotArg, note: v.string(), tz: v.optional(v.string()) },
   handler: async (ctx, args): Promise<{ emailed: boolean }> => {
     const userId = await getAuthUserId(ctx);
-    if (!userId) throw new Error("Sign in to request a lesson.");
+    if (!userId) throw new ConvexError("Sign in to request a lesson.");
     const bookingId = await ctx.runMutation(internal.lessonSchedule.createRequest, { userId, ...args });
     const info = (await ctx.runQuery(internal.lessonSchedule.bookingInfo, { bookingId })) as Info | null;
     if (!info?.teacher.email) return { emailed: false };
@@ -661,17 +667,17 @@ export const setResponse = internalMutation({
   args: { userId: v.id("users"), bookingId: v.id("lessonBookings"), accept: v.boolean(), reply: v.string() },
   handler: async (ctx, { userId, bookingId, accept, reply }) => {
     const b = await ctx.db.get(bookingId);
-    if (!b || b.teacherId !== userId) throw new Error("That request isn't yours to answer.");
-    if (b.status !== "requested") throw new Error(b.status === "confirmed" ? "You already accepted this one." : "This request was already answered.");
+    if (!b || b.teacherId !== userId) throw new ConvexError("That request isn't yours to answer.");
+    if (b.status !== "requested") throw new ConvexError(b.status === "confirmed" ? "You already accepted this one." : "This request was already answered.");
     const now = Date.now();
     if (accept) {
-      if (b.start <= now) throw new Error("That time has passed — decline it so they can pick another.");
+      if (b.start <= now) throw new ConvexError("That time has passed — decline it so they can pick another.");
       const rows = await ctx.db
         .query("lessonBookings")
         .withIndex("by_teacher_start", (q) => q.eq("teacherId", userId).gte("start", now - 24 * HOUR))
         .collect();
       const clash = rows.some((r) => r._id !== bookingId && r.status === "confirmed" && slotsOverlap(r, b));
-      if (clash) throw new Error("You already have a lesson then.");
+      if (clash) throw new ConvexError("You already have a lesson then.");
     }
     await ctx.db.patch(bookingId, { status: accept ? "confirmed" : "declined", reply: reply.trim().slice(0, MAX_NOTE), updatedAt: now, sequence: b.sequence + 1 });
     if (accept) await sessionForBooking(ctx, (await ctx.db.get(bookingId))!);
@@ -683,7 +689,7 @@ export const respond = action({
   args: { bookingId: v.id("lessonBookings"), accept: v.boolean(), reply: v.optional(v.string()) },
   handler: async (ctx, { bookingId, accept, reply }): Promise<{ emailed: boolean }> => {
     const userId = await getAuthUserId(ctx);
-    if (!userId) throw new Error("Sign in first.");
+    if (!userId) throw new ConvexError("Sign in first.");
     await ctx.runMutation(internal.lessonSchedule.setResponse, { userId, bookingId, accept, reply: reply ?? "" });
     const info = (await ctx.runQuery(internal.lessonSchedule.bookingInfo, { bookingId })) as Info | null;
     if (!info) return { emailed: false };
@@ -714,11 +720,11 @@ export const setCancelled = internalMutation({
   args: { userId: v.id("users"), bookingId: v.id("lessonBookings"), reason: v.string() },
   handler: async (ctx, { userId, bookingId, reason }) => {
     const b = await ctx.db.get(bookingId);
-    if (!b) throw new Error("That lesson isn't here.");
+    if (!b) throw new ConvexError("That lesson isn't here.");
     const row = await ctx.db.get(b.lessonId);
     const by = b.teacherId === userId ? "teacher" : row?.studentId === userId ? "student" : null;
-    if (!by) throw new Error("That lesson isn't yours.");
-    if (b.status !== "confirmed" && b.status !== "requested") throw new Error("That lesson is already off.");
+    if (!by) throw new ConvexError("That lesson isn't yours.");
+    if (b.status !== "confirmed" && b.status !== "requested") throw new ConvexError("That lesson is already off.");
     const wasConfirmed = b.status === "confirmed";
     await sessionCancelled(ctx, bookingId);
     await ctx.db.patch(bookingId, { status: "cancelled", cancelledBy: by, reply: reason.trim().slice(0, MAX_NOTE), updatedAt: Date.now(), sequence: b.sequence + 1 });
@@ -732,7 +738,7 @@ export const cancel = action({
   args: { bookingId: v.id("lessonBookings"), reason: v.optional(v.string()) },
   handler: async (ctx, { bookingId, reason }): Promise<{ emailed: boolean }> => {
     const userId = await getAuthUserId(ctx);
-    if (!userId) throw new Error("Sign in first.");
+    if (!userId) throw new ConvexError("Sign in first.");
     const { by, wasConfirmed } = await ctx.runMutation(internal.lessonSchedule.setCancelled, { userId, bookingId, reason: reason ?? "" });
     const info = (await ctx.runQuery(internal.lessonSchedule.bookingInfo, { bookingId })) as Info | null;
     if (!info) return { emailed: false };

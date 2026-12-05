@@ -8,9 +8,12 @@ import { InfoButton } from '@/components/InfoButton';
 import { LoadingSpinner } from '@/components/LoadingSpinner';
 import { useAppTheme } from '@/theme/ThemeProvider';
 import { TextInput } from '@/components/ThemedTextInput';
+import { ConvexError } from 'convex/values';
 
 function friendlyError(err: unknown, fallback: string): string {
-  return err instanceof Error && err.message && err.message.length < 150 ? err.message : fallback;
+  // Only our own messages (ConvexError); anything else (e.g. Convex Auth's) gets the plain one.
+  const data = err instanceof ConvexError ? err.data : undefined;
+  return typeof data === 'string' && data && data.length < 150 ? data : fallback;
 }
 
 /**

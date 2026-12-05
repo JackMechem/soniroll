@@ -5,6 +5,7 @@ import { useState } from "react";
 import { TunerIcon, WaveIcon } from "@/components/tools";
 import { fileKind, type StoredEntry } from "@/lib/files";
 import { copyRecordingToTuner } from "@/lib/tunerTakes";
+import { errorMessage } from "@jam-practice/core/errorMessage";
 
 /** The address that opens a stored file in a tool whose `useFilePicker` takes `openStored`. */
 export function openInToolHref(toolHref: string, item: { kind: string; id: string }) {
@@ -53,7 +54,7 @@ export function useOpenInTool() {
           source: item.kind === "recording" ? "recording" : "file",
         })
           .then((takeId) => router.push(`/tuner?take=${encodeURIComponent(takeId)}`))
-          .catch((e) => setError(e instanceof Error ? e.message : "Couldn't open it in the Tuner."))
+          .catch((e) => setError(errorMessage(e, "Couldn't open it in the Tuner.")))
           .finally(() => setBusy(null));
       },
     }));
