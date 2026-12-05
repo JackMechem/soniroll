@@ -640,7 +640,20 @@ export class TempoTracker {
       }
     }
     if (!pick) {
-      // Nothing landed in range: fold the pulse by octaves.
+      // Nothing landed in range: fold the pulse by octaves. Halving a fast pulse is only safe
+      // when it's played evenly (nearly every pulse sounds, as in straight eighths); a pulse
+      // with gaps may be a triplet one (swing), and halving that gives a tempo that isn't there,
+      // so wait for the grouping to show instead.
+      if (now60 > o.maxBpm) {
+        let lo = Infinity;
+        let hi = -Infinity;
+        for (let i = 0; i < count; i++) {
+          if (!fit.onGrid[i]) continue;
+          lo = Math.min(lo, fit.index[i]);
+          hi = Math.max(hi, fit.index[i]);
+        }
+        if (fit.count / (hi - lo + 1) < 0.8) return null;
+      }
       let bpm = now60;
       let mult = 1;
       while (bpm > o.maxBpm) {

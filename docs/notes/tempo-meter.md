@@ -53,7 +53,11 @@ Headless Chromium with a fake mic looping a synthetic 104 BPM bass line (accente
 softer "ands", soft attacks): live reading 104 after ~7 s and holding; Record → Stop saved a take,
 which opened, played and drew its graph and summary; 1440 and 390, light and dark, no overflow or
 console errors; the options sheet at 390. Before a follow-up fix the tracker showed 70 (2/3 of 104)
-for the first ~3 s of that file.
+for the first ~3 s of that file: the 2s-or-3s grouping weighed the newest notes most, so with few
+notes heard the last loud one decided. Now grouping weighs notes only by accent (flux × level against
+their medians), needs three whole groups, and refuses when 2s and 3s both look accented; a pulse
+above `maxBpm` is only halved when it's played evenly. It reads 104 from 2.5 s, never 70. The cost:
+patterns read through accents (eighths as the beat, triplets) show ~2 s later.
 
 Not verified: a real mic, real instruments or rooms, anything by ear, Safari/Firefox, the desktop
 app's native input with it, long takes (memory), signed in (nothing is synced but the settings).
