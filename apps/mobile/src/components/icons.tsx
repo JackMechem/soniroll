@@ -147,6 +147,7 @@ export const NAV_LINK_ICONS: Record<string, ComponentType<IconProps>> = {
   '/metronome': MetronomeIcon,
   '/random-metric-modulation': MetricModulationIcon,
   '/tempo-trainer': TempoTrainerIcon,
+  '/tempo-meter': mci('pulse'),
   '/tuner': TunerIcon,
   '/slow-downer': WaveIcon,
   '/chord-charts': ChordChartIcon,

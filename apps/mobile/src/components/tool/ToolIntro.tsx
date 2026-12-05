@@ -24,6 +24,7 @@ const INTRO_ROUTES: Record<string, string> = {
   'tool/metronome': '/metronome',
   'tool/random-metric-modulation': '/random-metric-modulation',
   'tool/tempo-trainer': '/tempo-trainer',
+  'tool/tempo-meter': '/tempo-meter',
   'tool/tuner': '/tuner',
   'tool/slow-downer': '/slow-downer',
   'tool/recorder': '/recorder',

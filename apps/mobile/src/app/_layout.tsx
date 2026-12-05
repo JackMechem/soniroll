@@ -172,6 +172,7 @@ function RootNavigator() {
         <Stack.Screen name="tool/random-sticking-warmup" options={{ title: 'Random Sticking Warmup' }} />
         <Stack.Screen name="tool/scale-trainer" options={{ title: 'Scale Trainer' }} />
         <Stack.Screen name="tool/tempo-trainer" options={{ title: 'Tempo Trainer' }} />
+        <Stack.Screen name="tool/tempo-meter" options={{ title: 'Tempo Meter' }} />
         <Stack.Screen name="tool/syncopation" options={{ title: 'Syncopation' }} />
         <Stack.Screen name="tool/rhythm-section" options={{ title: 'Rhythm Section' }} />
         <Stack.Screen name="tool/score-writer" options={{ title: 'Score Writer' }} />
