@@ -8,38 +8,51 @@ import { AUDIO_ONLY, useFilePicker } from "@/components/files/FilePicker";
 import PromptDialog from "@/components/PromptDialog";
 import { DownloadIcon, ListIcon, PencilIcon, PlayIcon, TrashIcon, UploadIcon } from "@/components/tools";
 import { formatDuration, formatRecordedAt } from "@/lib/recordings";
-import { type TunerTake, deleteTake, downloadTake, renameTake } from "@/lib/tunerTakes";
+import type { BaseTakeMeta, StoredTake, TakeActions } from "@/lib/takeStore";
+import { tunerTakeActions } from "@/lib/tunerTakes";
 
 /** Bigger files take long to read and a lot of memory to analyse. */
 const MAX_FILE_BYTES = 40 * 1024 * 1024;
 
+const TUNER_HINT =
+  "Takes are kept in this browser, on this device only. They aren't uploaded or saved to your account, and clearing the browser's data deletes them. Play one to watch the needle follow it, with a graph of how sharp or flat each note was.";
+
 /**
- * The Tuner's takes, as a chip above the dial (like other tools' History): open one in the tuner,
- * rename, download or delete it, or open an audio file from this device. The dialogs live outside
- * the popover, which closes when you click into them.
+ * A tool's takes, as a chip above its display (like other tools' History): open one, rename,
+ * download or delete it, or open an audio file. The Tuner's by default; Live BPM passes its own
+ * store and words. The dialogs live outside the popover, which closes when you click into them.
  */
-export default function TakesChip({
+export default function TakesChip<M extends BaseTakeMeta = BaseTakeMeta>({
   takes,
   openId,
   onOpen,
   onOpenFile,
   onDeleted,
+  actions = tunerTakeActions as unknown as TakeActions<M>,
+  chipId = "tuner-takes",
+  toolName = "the Tuner",
+  hint = TUNER_HINT,
 }: {
-  takes: TunerTake[] | null;
-  /** The take open in the tuner right now. */
+  takes: StoredTake<M>[] | null;
+  /** The take open in the tool right now. */
   openId: string | null;
-  onOpen: (take: TunerTake) => void;
+  onOpen: (take: StoredTake<M>) => void;
   onOpenFile: (file: File) => void;
   onDeleted: (id: string) => void;
+  actions?: TakeActions<M>;
+  chipId?: string;
+  /** "the Tuner": for "Open a file in the Tuner" and "Play Take 1 in the Tuner". */
+  toolName?: string;
+  hint?: string;
 }) {
   const [popover, setPopover] = useState(false);
-  const [renaming, setRenaming] = useState<TunerTake | null>(null);
-  const [deleting, setDeleting] = useState<TunerTake | null>(null);
+  const [renaming, setRenaming] = useState<StoredTake<M> | null>(null);
+  const [deleting, setDeleting] = useState<StoredTake<M> | null>(null);
   const [fileError, setFileError] = useState<string | null>(null);
   // "Open a file": one of your files or recordings (signed in), or one from this device.
   const picker = useFilePicker({
     filter: AUDIO_ONLY,
-    title: "Open a file in the Tuner",
+    title: `Open a file in ${toolName}`,
     onFile: (file) => {
       if (file.size > MAX_FILE_BYTES) {
         setFileError("That file is too big. Pick one under 40 MB.");
@@ -54,10 +67,7 @@ export default function TakesChip({
 
   const body = (
     <>
-        <Hint>
-          Takes are kept in this browser, on this device only. They aren&apos;t uploaded or saved to your account, and clearing the browser&apos;s data
-          deletes them. Play one to watch the needle follow it, with a graph of how sharp or flat each note was.
-        </Hint>
+        <Hint>{hint}</Hint>
         <button
           type="button"
           onClick={() => {
@@ -85,7 +95,7 @@ export default function TakesChip({
                       setPopover(false);
                       onOpen(take);
                     }}
-                    aria-label={`Play ${take.name} in the tuner`}
+                    aria-label={`Play ${take.name} in ${toolName}`}
                     className="flex min-w-0 flex-1 items-center gap-3 rounded-md py-1 text-left"
                   >
                     <span className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-full border ${isOpen ? "border-accent bg-accent text-accent-foreground" : "border-foreground/15 text-muted"}`}>
@@ -101,7 +111,7 @@ export default function TakesChip({
                   <IconButton label={`Rename ${take.name}`} onClick={() => setRenaming(take)}>
                     <PencilIcon className="h-4 w-4" />
                   </IconButton>
-                  <IconButton label={`Download ${take.name}`} onClick={() => void downloadTake(take)}>
+                  <IconButton label={`Download ${take.name}`} onClick={() => void actions.download(take)}>
                     <DownloadIcon className="h-4 w-4" />
                   </IconButton>
                   <IconButton label={`Delete ${take.name}`} danger onClick={() => setDeleting(take)}>
@@ -120,7 +130,7 @@ export default function TakesChip({
       {/* A chip like other tools' History, even before the first take ("None yet"): it also
           opens an audio file. */}
       <CollapsiblePanel
-        id="tuner-takes"
+        id={chipId}
         title="Takes"
         icon={ListIcon}
         summary={count === 0 ? "None yet" : `${count} take${count === 1 ? "" : "s"}`}
@@ -136,7 +146,7 @@ export default function TakesChip({
           title="Rename take"
           initialValue={renaming.name}
           onSubmit={(name) => {
-            void renameTake(renaming.id, name);
+            void actions.rename(renaming.id, name);
             setRenaming(null);
           }}
           onCancel={() => setRenaming(null)}
@@ -148,7 +158,7 @@ export default function TakesChip({
           message="It's deleted from this device for good."
           confirmLabel="Delete"
           onConfirm={() => {
-            void deleteTake(deleting.id);
+            void actions.remove(deleting.id);
             onDeleted(deleting.id);
             setDeleting(null);
           }}

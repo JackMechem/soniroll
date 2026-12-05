@@ -704,6 +704,34 @@ export const HELP_TOPICS: HelpTopic[] = [
     shot: "tempo-trainer",
   },
   {
+    id: "tempo-meter",
+    title: "Tempo Meter",
+    group: "Time & rhythm",
+    href: "/tempo-meter",
+    tagline: "What tempo are you really playing?",
+    purpose:
+      "Listens while you play, on drums, bass, piano, horns, guitar or voice, and shows the tempo you're at as it changes, so you can catch rushing and dragging.",
+    steps: [
+      { title: "Start listening", text: "Play anything with a beat. After a few notes the tempo shows, and a light flashes on each note it hears." },
+      { title: "Watch the graph", text: "It draws your tempo over time, with the average and range underneath." },
+      { title: "Record and look back", text: "Press Record, play, then play the take back with its tempo graph from start to end." },
+    ],
+    features: ["Any instrument", "Live tempo and graph", "A target tempo, with how far off you are", "Record takes, kept on this device"],
+    options: [
+      {
+        name: "Takes",
+        text: "Your Tempo Meter recordings, kept on this device only (not uploaded or saved to your account). Play one to see its tempo from start to end; click the graph to jump. You can also open an audio file.",
+      },
+      { name: "Microphone", text: "Which mic or interface to listen to, and how quiet a note can be and still count." },
+      {
+        name: "Reading",
+        text: "Tempo range keeps the reading where your tempo is: eighth notes at 90 could read 90 or 180, so if it shows double or half, pick the range your tempo is in. Follows changes: Quick catches a speed-up sooner, Steady wobbles less. Graph shows: how much of the last stretch the live graph shows.",
+      },
+      { name: "Target", text: "A tempo to aim for, drawn on the graph; the reading says how many BPM fast or slow you are." },
+      { name: "½ and ×2", text: "Beside the number: if it reads double or half the tempo you feel (eighth notes counted as the beat), tap one to halve or double everything shown. It goes back on each start." },
+    ],
+  },
+  {
     id: "tuner",
     title: "Tuner",
     group: "On your instrument",

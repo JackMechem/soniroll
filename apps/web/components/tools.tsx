@@ -633,6 +633,15 @@ export function TimeTestIcon({ className }: { className?: string }) {
   );
 }
 
+/** Tempo Meter: a pulse, for the beat it hears. */
+export function TempoMeterIcon({ className }: { className?: string }) {
+  return (
+    <svg {...svgProps(className)}>
+      <path d="M3 12h4l2.5-6 5 12 2.5-6h4" />
+    </svg>
+  );
+}
+
 export function TempoTrainerIcon({ className }: { className?: string }) {
   return (
     <svg {...svgProps(className)}>
@@ -840,6 +849,7 @@ const NAV_LINK_ICONS: Record<string, (props: { className?: string }) => React.JS
   "/metronome": MetronomeIcon,
   "/random-metric-modulation": MetricModulationIcon,
   "/tempo-trainer": TempoTrainerIcon,
+  "/tempo-meter": TempoMeterIcon,
   "/tuner": TunerIcon,
   "/slow-downer": WaveIcon,
   "/chord-charts": ChordChartIcon,

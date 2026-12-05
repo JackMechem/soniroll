@@ -39,6 +39,7 @@ export const LOG_BY_BUTTON = new Set<string>([
   "/metronome",
   "/random-metric-modulation",
   "/tempo-trainer",
+  "/tempo-meter",
   "/tuner",
   "/slow-downer",
   "/recorder",
