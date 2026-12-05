@@ -1,7 +1,8 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import ChordChart from "@/components/ChordChart";
 import BeatIndicator from "@/components/BeatIndicator";
 import Hint from "@/components/Hint";
 import ToolLayout from "@/components/ToolLayout";
@@ -13,7 +14,7 @@ import CollapsiblePanel from "@/components/CollapsiblePanel";
 import Select from "@/components/Select";
 import SwitchRow from "@/components/SwitchRow";
 import TunesPanel from "@/components/TunesPanel";
-import { MetronomeIcon, PlusIcon } from "@/components/tools";
+import { ChordChartIcon, MetronomeIcon, PlusIcon } from "@/components/tools";
 import { STANDARDS, standardToTune } from "@/lib/standards";
 import { CountOff, parseBeatsPerBar, playCountOff } from "@/lib/metronome";
 import type { BeatLevel } from "@/lib/clickEngine";
@@ -26,6 +27,13 @@ import { Key, Tempo, Tune } from "@/lib/types";
 import { useToolActivity } from "@/lib/toolTime";
 import { tuneHref } from "@/lib/useTuneLists";
 import { prettyKey } from "@/components/library/ui";
+import { tuneChartIds } from "@jam-practice/core/tuneLibrary";
+import { keyPitchClass, transposeSong, type IRealSong } from "@/lib/iRealPro";
+import { useChordChartsLibrary } from "@/lib/useChordChartsLibrary";
+import { useSyncedSettings } from "@/lib/useSyncedSettings";
+import { BAND_DEFAULTS, BAND_KEY, GROOVE_DEFAULTS, GROOVE_KEY } from "@/lib/rhythmSectionSettings";
+import { startBackingTrack } from "@/lib/backingTrack";
+import type { RhythmSectionRun } from "@/lib/rhythmSectionEngine";
 
 type PickResult = {
   tune: Tune;
@@ -34,14 +42,23 @@ type PickResult = {
 };
 
 const BAR_OPTIONS = [1, 2, 4, 8, 16].map((n) => ({ value: n, label: String(n) }));
-const PANEL_IDS = ["jam-tunes", "jam-countoff"];
+const PANEL_IDS = ["jam-tunes", "jam-countoff", "jam-backing"];
 const SETTINGS_KEY = "jam-practice-settings-v2";
 const DEFAULT_SETTINGS = {
   countOffBars: 8,
   accentFirstBeat: true,
   keepGoingIndefinitely: true,
   pickFromStandards: false,
+  // FB-40: show the tune's chord chart (in the picked key), and play it with Rhythm Section's band
+  // after the count-off.
+  showChart: false,
+  backingTrack: false,
 };
+
+const NO_CHART_NOTE = "This tune has no chord chart, so there's no backing track. Link one on its tune page, or add a chart with the same name.";
+
+/** Where the backing track is: getting the sounds, counting in, or playing. */
+type BackingPhase = "loading" | "count" | "playing";
 
 export default function JamPractice() {
   const [tunes, setTunes] = useSyncedTunes();
@@ -59,7 +76,17 @@ export default function JamPractice() {
   // ending, stop the count: a tune left on screen with nothing playing isn't practice time.
   useToolActivity("/jam-practice", isCounting, { visibleOnly: true });
   const [settings, updateSettings] = usePersistedSettings(SETTINGS_KEY, DEFAULT_SETTINGS);
-  const { countOffBars, accentFirstBeat, keepGoingIndefinitely, pickFromStandards } = settings;
+  // Rhythm Section's band (style, bass, chords, drums, mix) plays the backing track.
+  const [bandSettings] = useSyncedSettings(BAND_KEY, BAND_DEFAULTS);
+  const [grooveSettings] = useSyncedSettings(GROOVE_KEY, GROOVE_DEFAULTS);
+  const { countOffBars, accentFirstBeat, keepGoingIndefinitely, pickFromStandards, showChart, backingTrack } = settings;
+  // A backing track asked for by the last pick (`nonce` tells picks apart), its run and where it is.
+  const [backingRequest, setBackingRequest] = useState<number | null>(null);
+  const [backingPhase, setBackingPhase] = useState<BackingPhase | null>(null);
+  const [backingNote, setBackingNote] = useState<string | null>(null);
+  const [activeBar, setActiveBar] = useState<number | null>(null);
+  const backingRunRef = useRef<RhythmSectionRun | null>(null);
+  const requestNonceRef = useRef(0);
   const setCountOffBars = (countOffBars: number) => updateSettings({ countOffBars });
   const setAccentFirstBeat = (accentFirstBeat: boolean) => updateSettings({ accentFirstBeat });
   const setKeepGoingIndefinitely = (keepGoingIndefinitely: boolean) =>
@@ -72,12 +99,21 @@ export default function JamPractice() {
     return () => {
       countOffRef.current?.stop();
       if (countOffTimeoutRef.current) clearTimeout(countOffTimeoutRef.current);
+      backingRunRef.current?.stop();
     };
   }, []);
 
   function stopCountOff() {
     countOffRef.current?.stop();
     countOffRef.current = null;
+    const run = backingRunRef.current;
+    backingRunRef.current = null;
+    run?.stop();
+    // A band still loading for the old pick won't start.
+    requestNonceRef.current++;
+    setBackingRequest(null);
+    setBackingPhase(null);
+    setActiveBar(null);
     if (countOffTimeoutRef.current) {
       clearTimeout(countOffTimeoutRef.current);
       countOffTimeoutRef.current = null;
@@ -112,26 +148,86 @@ export default function JamPractice() {
       enabledKeys.length > 0 ? enabledKeys[Math.floor(Math.random() * enabledKeys.length)] : null;
     setPick({ tune, tempo, key });
     setPickError(null);
+    setBackingNote(null);
 
-    if (tempo) {
-      const countOff = playCountOff(
-        tempo.value,
-        tune.timeSignature,
-        countOffBars,
-        accentFirstBeat,
-        keepGoingIndefinitely,
-        setCurrentBeat,
-      );
-      countOffRef.current = countOff;
+    if (tempo && backingTrack) {
+      // The chart is found (and the band started) by `TuneChart` below; with no chart it calls
+      // back for the plain count-off.
+      requestNonceRef.current++;
+      setBackingRequest(requestNonceRef.current);
+      setBackingPhase("loading");
       setIsCounting(true);
-      if (!keepGoingIndefinitely) {
-        countOffTimeoutRef.current = setTimeout(() => {
-          countOffRef.current = null;
-          countOffTimeoutRef.current = null;
-          setIsCounting(false);
-        }, countOff.durationMs);
-      }
+      return;
     }
+    if (tempo) clickCountOff(tune, tempo);
+  }
+
+  /** The click count-off (and, with Keep metronome going, the click after it). */
+  function clickCountOff(tune: Tune, tempo: Tempo) {
+    const countOff = playCountOff(
+      tempo.value,
+      tune.timeSignature,
+      countOffBars,
+      accentFirstBeat,
+      keepGoingIndefinitely,
+      setCurrentBeat,
+    );
+    countOffRef.current = countOff;
+    setIsCounting(true);
+    if (!keepGoingIndefinitely) {
+      countOffTimeoutRef.current = setTimeout(() => {
+        countOffRef.current = null;
+        countOffTimeoutRef.current = null;
+        setIsCounting(false);
+      }, countOff.durationMs);
+    }
+  }
+
+  /** `TuneChart` found the chart for this pick's backing track: the band counts in and plays. */
+  async function startBand(nonce: number, song: IRealSong, bpm: number) {
+    try {
+      const run = await startBackingTrack({
+        band: bandSettings,
+        groove: grooveSettings,
+        song,
+        bpm,
+        countInBars: countOffBars,
+        onBeat: (beat, info) => {
+          if (requestNonceRef.current !== nonce) return;
+          const beatsPerBar = song.timeSignature.top;
+          setCurrentBeat(beat < 0 ? (((beat % beatsPerBar) + beatsPerBar) % beatsPerBar) : (info?.beatInBar ?? 0));
+          setActiveBar(info ? info.bar : null);
+          setBackingPhase(beat < 0 ? "count" : "playing");
+        },
+        onEnd: () => {
+          if (requestNonceRef.current !== nonce) return;
+          backingRunRef.current = null;
+          setBackingPhase(null);
+          setIsCounting(false);
+        },
+      });
+      // Stopped, or another tune picked, while the sounds loaded.
+      if (requestNonceRef.current !== nonce) {
+        run.stop();
+        return;
+      }
+      backingRunRef.current = run;
+      setBackingPhase("count");
+    } catch {
+      if (requestNonceRef.current !== nonce) return;
+      setBackingNote("The band's sounds couldn't load, so it's just the click.");
+      setBackingPhase(null);
+      if (pick?.tempo) clickCountOff(pick.tune, pick.tempo);
+    }
+  }
+
+  /** No chart for this pick: the plain click, and a line saying why there's no band. */
+  function noChart(nonce: number) {
+    if (requestNonceRef.current !== nonce || !pick?.tempo) return;
+    setBackingRequest(null);
+    setBackingPhase(null);
+    setBackingNote(NO_CHART_NOTE);
+    clickCountOff(pick.tune, pick.tempo);
   }
 
   function handleDeleteTune(id: string) {
@@ -223,6 +319,29 @@ export default function JamPractice() {
               hint="Keeps clicking at the tune's tempo after the count-off, instead of stopping once it ends."
             />
           </CollapsiblePanel>
+
+          <CollapsiblePanel
+            id="jam-backing"
+            title="Chart & backing"
+            icon={ChordChartIcon}
+            summary={backingTrack ? (showChart ? "Chart, backing track" : "Backing track") : showChart ? "Chart" : "Off"}
+          >
+            <SwitchRow
+              label="Show the chart"
+              checked={showChart}
+              onChange={(v) => updateSettings({ showChart: v })}
+              hint="Shows the tune's chord chart in the key that was picked: the chart linked to the tune, or a chart in your library with the same name."
+            />
+            <SwitchRow
+              label="Play a backing track"
+              checked={backingTrack}
+              onChange={(v) => updateSettings({ backingTrack: v })}
+              hint="After the count-off, Rhythm Section's band plays the tune's chart at the picked tempo and key, until you stop. It uses your Rhythm Section style, bass, chords, drums and mix. A tune with no chart gets just the click."
+            />
+            <Link href="/rhythm-section" className="self-start text-sm font-medium text-accent hover:underline">
+              Change the band in Rhythm Section
+            </Link>
+          </CollapsiblePanel>
         </>
       }
     >
@@ -310,7 +429,13 @@ export default function JamPractice() {
               currentBeat={isCounting ? currentBeat : null}
             />
             <span className="text-sm text-muted">
-              {!isCounting
+              {backingPhase === "loading"
+                ? "Getting the band ready…"
+                : backingPhase === "count"
+                  ? `Counting off ${countOffBars} bar${countOffBars === 1 ? "" : "s"}, then the band`
+                  : backingPhase === "playing"
+                    ? "Backing track playing"
+                    : !isCounting
                 ? "Click stopped"
                 : keepGoingIndefinitely
                   ? "Metronome running"
@@ -319,6 +444,18 @@ export default function JamPractice() {
           </div>
         )}
       </div>
+
+      {backingNote && pick && <p className="max-w-sm text-center text-sm text-muted">{backingNote}</p>}
+      {pick && (showChart || backingRequest !== null) && (
+        <TuneChart
+          pick={pick}
+          show={showChart && backingNote !== NO_CHART_NOTE}
+          request={backingRequest}
+          activeBar={backingPhase === "playing" ? activeBar : null}
+          onSong={(nonce, song) => void startBand(nonce, song, pick.tempo?.value ?? 120)}
+          onNoChart={noChart}
+        />
+      )}
 
       {pickError && tunes.length === 0 && !pickFromStandards && <p className="text-sm text-danger">{pickError}</p>}
 
@@ -354,4 +491,75 @@ export default function JamPractice() {
       </KeyHint>
     </ToolLayout>
   );
+}
+
+/** A title as charts and tunes are matched by: lower case, no "The", letters and digits only. */
+const titleKey = (t: string) => t.toLowerCase().replace(/^the\s+/, "").replace(/[^a-z0-9]/g, "");
+
+/**
+ * The picked tune's chord chart (FB-40): the chart linked to the tune, else one in your library with
+ * the same name, transposed to the picked key. Shows it (with the bar playing lit), and answers a
+ * backing-track request once it knows: the chart (`onSong`) or that there isn't one (`onNoChart`).
+ * Mounted only when wanted, so Jam Practice doesn't load the chart library otherwise.
+ */
+function TuneChart({
+  pick,
+  show,
+  request,
+  activeBar,
+  onSong,
+  onNoChart,
+}: {
+  pick: PickResult;
+  show: boolean;
+  request: number | null;
+  activeBar: number | null;
+  onSong: (nonce: number, song: IRealSong) => void;
+  onNoChart: (nonce: number) => void;
+}) {
+  const linked = tuneChartIds(pick.tune)[0] ?? null;
+  // A chart found by name, carried into the next render's library call (the list it's found in
+  // comes from that same call).
+  const [byName, setByName] = useState<string | null>(null);
+  const { allSongs, loading, selectedSong, selectedSongLoading } = useChordChartsLibrary(linked ?? byName);
+  const wanted = titleKey(pick.tune.name);
+  const found = linked ? null : (allSongs.find((s) => titleKey(s.title) === wanted)?.id ?? null);
+  if (!linked && found !== byName) setByName(found);
+  const chartId = linked ?? found;
+
+  const song = useMemo(() => {
+    if (!selectedSong) return null;
+    const key = pick.key?.value;
+    if (!key) return selectedSong;
+    const semis = (keyPitchClass(key) - keyPitchClass(selectedSong.key) + 12) % 12;
+    return semis ? transposeSong(selectedSong, semis) : selectedSong;
+  }, [selectedSong, pick.key]);
+  const missing = !loading && (!chartId || (!selectedSong && !selectedSongLoading));
+
+  // Answer each request once.
+  const answered = useRef<number | null>(null);
+  const handlers = useRef({ onSong, onNoChart });
+  useEffect(() => {
+    handlers.current = { onSong, onNoChart };
+  });
+  useEffect(() => {
+    if (request === null || answered.current === request) return;
+    if (song) {
+      answered.current = request;
+      handlers.current.onSong(request, song);
+    } else if (missing) {
+      answered.current = request;
+      handlers.current.onNoChart(request);
+    }
+  }, [request, song, missing]);
+
+  if (!show) return null;
+  if (song) {
+    return (
+      <div className="w-full max-w-3xl">
+        <ChordChart song={song} hideHeader activeBar={activeBar} />
+      </div>
+    );
+  }
+  return <p className="text-sm text-muted">{missing ? "No chord chart for this tune." : "Finding the chart…"}</p>;
 }
