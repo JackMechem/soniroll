@@ -2,6 +2,7 @@
 
 import { useEffect, useRef } from "react";
 import { Accidental, Formatter, Renderer, Stave, StaveNote, Voice } from "vexflow";
+import { type StaffClef, vexStaffKey } from "@jam-practice/core/noteStaff";
 import { useMusicFontVersion } from "@/lib/musicFont";
 
 /**
@@ -9,16 +10,8 @@ import { useMusicFontVersion } from "@/lib/musicFont";
  * VexFlow in the theme's colour and fitted to the box it's in (ledger lines and all).
  */
 
-export type StaffClef = "treble" | "bass" | "alto";
-
-/** A spelled note ("C#4", "Bb2") as VexFlow wants it, plus its accidental. `octaveUp` writes it an
-    octave above where it sounds (guitar and bass parts). */
-function vexKey(note: string, octaveUp: boolean): { key: string; accidental: string | null } | null {
-  const m = /^([A-G])(#|b)?(-?\d+)$/.exec(note);
-  if (!m) return null;
-  const [, letter, acc, octave] = m;
-  return { key: `${letter.toLowerCase()}${acc ?? ""}/${Number(octave) + (octaveUp ? 1 : 0)}`, accidental: acc ?? null };
-}
+// The clef logic is shared with the phone app (`@jam-practice/core/noteStaff`).
+export { CLEF_CHOICES, staffFor, type ClefChoice, type StaffClef } from "@jam-practice/core/noteStaff";
 
 export default function NoteStaff({
   note,
@@ -46,7 +39,7 @@ export default function NoteStaff({
     const el = ref.current;
     if (!el || !fontVersion) return;
     el.innerHTML = "";
-    const spelled = vexKey(note, octaveUp);
+    const spelled = vexStaffKey(note, octaveUp);
     if (!spelled) return;
 
     const width = 96;
@@ -87,31 +80,4 @@ export default function NoteStaff({
   }, [note, clef, octaveUp, fontVersion]);
 
   return <div ref={ref} role="img" aria-label={label} className={className} style={color ? { color } : undefined} />;
-}
-
-/** Note Trainer's clef choice: "auto" follows the instrument (and, on keyboards, the note). */
-export type ClefChoice = "auto" | StaffClef;
-
-export const CLEF_CHOICES: { value: ClefChoice; label: string }[] = [
-  { value: "auto", label: "For the instrument" },
-  { value: "treble", label: "Treble" },
-  { value: "bass", label: "Bass" },
-  { value: "alto", label: "Alto" },
-];
-
-const BASS_CLEF_INSTRUMENTS = new Set(["bass4", "bass5", "cello", "trombone"]);
-/** Parts written an octave above where they sound. */
-const OCTAVE_UP_INSTRUMENTS = new Set(["bass4", "bass5", "guitar"]);
-const TREBLE_INSTRUMENTS = new Set(["guitar", "ukulele", "violin", "trumpet", "altosax", "tenorsax", "flute", "clarinet"]);
-
-/** The clef a note is shown in, and whether it's written an octave up. Keyboards (and a custom
-    range) use bass clef below middle C and treble from there up, like a grand staff. */
-export function staffFor(choice: ClefChoice, instrumentId: string, note: string): { clef: StaffClef; octaveUp: boolean } {
-  const octaveUp = OCTAVE_UP_INSTRUMENTS.has(instrumentId);
-  if (choice !== "auto") return { clef: choice, octaveUp };
-  if (BASS_CLEF_INSTRUMENTS.has(instrumentId)) return { clef: "bass", octaveUp };
-  if (instrumentId === "viola") return { clef: "alto", octaveUp };
-  if (TREBLE_INSTRUMENTS.has(instrumentId)) return { clef: "treble", octaveUp };
-  const octave = Number(/(-?\d+)$/.exec(note)?.[1] ?? 4);
-  return { clef: octave < 4 ? "bass" : "treble", octaveUp };
 }

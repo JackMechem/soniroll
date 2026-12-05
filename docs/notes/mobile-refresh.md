@@ -855,3 +855,27 @@ the changed files in both apps; the core helpers with a node script (empty pool 
 in 1,000 picks from two, the compound accents). **Not verified:** nothing was run on a device or the
 emulator (the machine was short on memory), so the screen, the three-way switch's fit at 390, the
 sheet, the meter changing in time and the next-meter line counting down are unseen and unheard.
+
+## 2026-12-05: Note Trainer notes on a staff on the phone (FB-37)
+
+The website's "Show the note as" (see "Note Trainer: notes on a staff" in `tools-trainers.md`),
+ported to `app/tool/note-trainer.tsx`.
+- The Sound chip's sheet ("Sound & display") has **Show the note as** Name / Staff / Both and, when
+  the staff shows, **Clef** (For the instrument / Treble / Bass / Alto), both as `PillChoice`s with
+  their ⓘ. The chip's value adds "· staff" or "· name + staff". Same fields as the website
+  (`noteDisplay`, `clef`) in the same synced object.
+- The clef logic moved to `packages/core/noteStaff.ts` (`staffFor`, `CLEF_CHOICES`, `NOTE_DISPLAYS`,
+  and `vexStaffKey`, the "C#4" → "c#/4" conversion); the website's `components/NoteStaff.tsx`
+  re-exports them and keeps its own drawing, so `NoteTrainer.tsx` didn't change.
+- `lib/notation/noteStaffNotation.ts` makes the same VexFlow calls as the website (a clef with 8vb
+  for guitar and bass, a whole note, its accidental) through `vexflowNative.ts`, and the same frame
+  around the middle line; `components/NoteStaff.tsx` draws it with `NotationItems` in the text
+  colour, or the grade colour once graded. Running, the ring grows from 168 to 208 with a 144 staff
+  in it; Both (or Staff once graded in Listen) shows the name under the ring.
+
+**Verified:** `npx tsc --noEmit` in `apps/mobile`, `apps/web` and `packages/core`; `npx eslint` on
+the changed files; the native layout run in node (bundled with esbuild) for guitar E2, piano C3 and
+F#5, bass Bb1, viola C4 and piano C8, drawn to a PNG and looked at: treble 8vb, bass, alto clefs,
+sharps/flats and ledger lines all right, the staff shrinking only for C8. **Not verified:** nothing
+was run on a device or the emulator, so the ring, the sheet, the colours (light/dark, grade colours)
+and listen mode with a real mic are unseen.
