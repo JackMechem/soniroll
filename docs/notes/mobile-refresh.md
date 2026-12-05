@@ -825,3 +825,33 @@ notes, Recordings, History); its box → "Done today"; the routine screen (Today
 title, Notes, Coming up, History "2/2 · 20 min"); Start notes → "Bass · Scales" opening with
 "## Notes". Not seen: recording a clip (the emulator has no mic), a tool opening when a step starts,
 the day timer with a real run, dark mode.
+
+## 2026-12-05: Metronome Random meters on the phone (FB-34)
+
+The website's third meter mode (see "Metronome: Random meters" in
+`tools-jam-practice-and-metronome.md`), ported to `app/tool/metronome.tsx`.
+- The mode switch is One meter / Changing / Random ("Changing meters" shortened as on the website,
+  so three fit). Random's chips: **Meters** (title "Random meters": "Bars of each meter" 1–16 as a
+  `CountField`, "Meters in the mix" as `PoolPills` with the ⓘ; empty pool = all, with the "None
+  picked" line), Subdivision and Sound. Accents can't be tapped in Random (no cycle hint).
+- Same settings fields in the same synced object (`randomMeters`, `randomPool`, `randomBars`), so a
+  choice made on the website shows on the phone and back. `useStructure` is read as off while
+  `randomMeters` is on, and the switch writes both flags, like the website.
+- The pure helpers moved to `packages/core/randomMeters.ts` (typed with core's `BeatLevel` from
+  `clickSounds`, the same `0 | 1 | 2 | 3` as the web's); `apps/web/lib/randomMeters.ts` is a
+  one-line shim.
+- `lib/metronomeEngine.ts`: `updateMetronomeRandom` (picks the start and next meter while stopped,
+  only touching the snapshot when something shown changed), `advanceRandom` at the bar line inside
+  `getSettingsForTick` (Random wins over a structure; tempo converted per beat unit), the snapshot's
+  `randomMeter` / `randomNext` / `randomBarsLeft`, and Stop moving the next meter into the current
+  one. One small difference from the website: switching to Random while it runs brings the first
+  random meter in at the next bar line (the website keeps the old meter until Stop).
+- Under the beats, `NextMeter`: "Now 5/4 → Next 7/8 · in 2 bars", the pill turning accent as
+  "Next bar 7/8" on the last bar; stopped, "Starts in 5/4 → Next 7/8". The tempo header shows the
+  meter playing.
+
+**Verified:** `npx tsc --noEmit` in `apps/mobile`, `apps/web` and `packages/core`; `npx eslint` on
+the changed files in both apps; the core helpers with a node script (empty pool = all, no repeats
+in 1,000 picks from two, the compound accents). **Not verified:** nothing was run on a device or the
+emulator (the machine was short on memory), so the screen, the three-way switch's fit at 390, the
+sheet, the meter changing in time and the next-meter line counting down are unseen and unheard.
