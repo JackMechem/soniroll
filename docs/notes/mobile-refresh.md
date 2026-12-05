@@ -910,3 +910,32 @@ credit, too-short notes ignored, a slash chord) and printing spellings. **Not ve
 was run on a device or the emulator, so the chip sheet, the slots at phone width, light/dark, and
 singing into a real mic are unseen. The phone's mic input has a 600 Hz low-pass (tuned for bass),
 so high voices may be picked up less well; untried.
+
+### Jam Practice: the chart and a backing track (2026-12-05, FB-40)
+
+The website's "Chart & backing" (commit 1c264f9) on the phone (`app/tool/jam-practice.tsx`).
+- A new **Chart & backing** chip with the website's two switches (`showChart`, `backingTrack`, same
+  settings key and fields) and a "Change the band in Rhythm Section" button (it stops anything
+  playing first, so two bands never run at once).
+- **Show the chart:** the picked tune's chart, found like the website's `TuneChart`: the tune's
+  linked chart (`tuneChartIds`), else a library chart with the same title (lower case, letters and
+  digits only, no leading "The"), transposed to the picked key, drawn with Rhythm Section's
+  `RhythmChart` (the playing bar lit). With a tune picked and the chart on, the screen stops
+  scrolling: a compact header (name, key · time · tempo, the beat strip and what's playing) and the
+  chart in a scrolling area of its own under it. Chart off, the screen is as before.
+- **Play a backing track:** `lib/backingTrack.ts` (port of the website's) starts the phone's Rhythm
+  Section engine with your saved band and groove settings, the Computer on bass, counting in for
+  the count-in length (the engine's new `countInBars`, each count-in bar's first beat louder, as on
+  the website), then playing until Stop. No chart, or the sounds failing to load, falls back to the
+  click with a line saying why. The phone has no room reverb, so the room settings are skipped.
+- Rhythm Section's settings types and defaults moved out of `app/tool/rhythm-section.tsx` into
+  `lib/rhythmSectionSettings.ts` (keys and fields unchanged) so Jam Practice can read them.
+- Unlike the website, once the chart is found for a backing track the request is cleared, so
+  switching the chart on or off while it plays (which remounts the chart finder) can't start a
+  second band.
+
+**Verified:** `npx tsc --noEmit` and `npx eslint` on the changed files in apps/mobile; a node
+script for the title matching, the key transposition (G- → A- is 2 semitones) and the count-in
+accents (2 bars of 3/4: X..X..). **Not verified:** nothing was run on a device or the emulator, so
+the layout, the chart's lit bar, the band's count-in and playing, the fallbacks and the sheet's
+button are unseen and unheard; not tried signed in or with a chart linked on a tune.
