@@ -570,9 +570,10 @@ export const HELP_TOPICS: HelpTopic[] = [
       { title: "Type it", text: "Use the keypad for symbols: -7, ^7, ø, °, alt… With Give the root on, the root is shown and you type only the quality." },
       { title: "See the answer", text: "Then work through Learn mode's levels." },
     ],
-    features: ["33 chord qualities", "Slash chords", "Symbol keypad", "Learn mode levels"],
+    features: ["33 chord qualities", "Slash chords", "Symbol keypad", "Sing the notes back", "Learn mode levels"],
     options: [
       { name: "Practice / Learn", text: "Practice uses the chords you choose. Learn adds qualities level by level, from major and minor to extended chords." },
+      { name: "Answer", text: "Name it: type the chord's symbol. Sing it: sing the chord's notes back from the bottom up; the mic checks each one (any octave) and lights it up, and the chord's name shows once you've sung them all. A wrong note held on the way gives half credit. The mic waits until the chord has finished unless Listen while it plays is on (use headphones)." },
       { name: "Chords", text: "Which chord qualities can come up, grouped as triads, sixths, sevenths, altered dominants, extensions and sus/add." },
       { name: "Register", text: "How low or high the chords are played." },
       { name: "Give the root", text: "Shows the root in a badge beside the answer, so you type only the quality. Off means you type the whole chord." },

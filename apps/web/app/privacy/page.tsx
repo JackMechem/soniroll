@@ -67,7 +67,7 @@ export default function PrivacyPage() {
           like any other upload (on this device, or online with a storage plan).
         </p>
         <p>
-          The Tuner, the Time Test and the tools that listen for the note you play or sing (Note, Scale and Interval Trainer, Find the Root) use
+          The Tuner, the Time Test and the tools that listen for the note you play or sing (Note, Scale and Interval Trainer, Find the Root, Guess the Chord when you sing) use
           your mic only while you use them, and what they hear is never sent anywhere. The Time
           Test keeps each take&apos;s results (its score and timing numbers) in its history, like other tool settings.
         </p>
