@@ -24,7 +24,7 @@ import {
 import { scheduleClick } from "@/lib/clickEngine";
 import { prettyQuality } from "@/lib/iRealPro";
 import { getAudioContext } from "@/lib/metronome";
-import { GRADE_LABEL, Grade, describePitch, frequencyToMidi, gradePitch, scoreOf } from "@/lib/noteGrade";
+import { GRADE_LABEL, Grade, scoreOf } from "@/lib/noteGrade";
 import { type AudioInput, type InputDevice, SENSITIVITY, listAudioInputs, startAudioInput } from "@/lib/audioInput";
 import { micErrorMessage } from "@/lib/micError";
 import {
@@ -36,7 +36,6 @@ import {
   chordInputMatchesRound,
   chordQualityById,
   chordRoundForRootAndQuality,
-  chordRoundParts,
   drillQueueForPool,
   formatChordParts,
   parseChordInput,
@@ -69,8 +68,7 @@ import { cumulativeItems, levelQueue } from "@/lib/learningPath";
 import { useLearnSession } from "@/lib/useLearnSession";
 import { useToolActivity } from "@/lib/toolTime";
 import { formatFileDate } from "@/lib/files";
-import { spellAbove } from "@/lib/rootlessVoicings";
-import { parseNote } from "@/lib/noteRange";
+import { pitchName, singBackFrame, spelledChordAnswer as spelledAnswer } from "@jam-practice/core/chordSingBack";
 import { PoolPill } from "@/components/reward/Reward";
 import StruggleCounts from "@/components/learning/StruggleCounts";
 import { GRADE_COLOR, ANSWER_INPUT, FEEDBACK_LINE, LEVEL_LABEL, PANEL_LIST, PANEL_ROW, PRIMARY_BUTTON, PRIMARY_BUTTON_SM, RESULTS_PANEL, SECONDARY_BUTTON, SECONDARY_BUTTON_SM, TEXT_BUTTON_DANGER, startButtonClass, POOL_BUTTON, bestPassingMs, passedRound, IDLE_MARK, IDLE_RING, IDLE_HINT, isTouchFirst, noteGlyphs } from "@/components/learning/quizUi";
@@ -79,58 +77,6 @@ import HistoryRow from "@/components/learning/HistoryRow";
 const MIN_ROUND_SECONDS = 5;
 const MAX_ROUND_SECONDS = 45;
 const DEFAULT_ROUND_SECONDS = 15;
-
-/** How many letter names above the root each of a chord's intervals sits (a minor 3rd is 2
-    letters up, a ♯9 is 1, a ♯11 is 3), so its notes are spelled from the root: G-7 is G B♭ D F,
-    never G A♯ D F. A diminished 7th's 6th semitone is a double-flat 7th (6 letters up). */
-const TONE_STEPS: Record<number, number> = {
-  0: 0, 1: 1, 2: 1, 3: 2, 4: 2, 5: 3, 6: 4, 7: 4, 8: 4, 9: 5, 10: 6, 11: 6,
-  13: 1, 14: 1, 15: 1, 17: 3, 18: 3, 21: 5,
-};
-
-/** A spelled note name with the octave of `midi` ("Bb" at MIDI 58 → "Bb3"; "Cb" at 59 → "Cb4"). */
-function withOctave(name: string, midi: number): string {
-  const acc = name[1] === "#" ? 1 : name[1] === "b" ? -1 : 0;
-  return `${name}${Math.floor((midi - acc) / 12) - 1}`;
-}
-
-const ENHARMONIC_ROOT: Record<string, string> = {
-  "C#": "Db", "D#": "Eb", "F#": "Gb", "G#": "Ab", "A#": "Bb",
-  Db: "C#", Eb: "D#", Gb: "F#", Ab: "G#", Bb: "A#",
-};
-
-function chordTones(r: ChordRound, root: string) {
-  return r.quality.intervals.map((iv) =>
-    spellAbove(root, iv, r.quality.id === "dim7" && iv === 9 ? 6 : (TONE_STEPS[iv] ?? 0)),
-  );
-}
-const spellingCost = (r: ChordRound, root: string) =>
-  chordTones(r, root).reduce((sum, t) => sum + t.cost, 0);
-
-/** A round's revealed answer and the notes it played, spelled from its root and quality. The
-    root follows the accidental style ("C#", or "C#/Db" with Both), except where that spelling
-    would need double sharps or flats in the chord and the other one doesn't (A♯ major is shown
-    as B♭: B♭ D F, not A♯ C𝄪 E♯). */
-function spelledAnswer(r: ChordRound, style: AccidentalStyle, seq: number) {
-  const parts = chordRoundParts(r, style, seq);
-  const labels = parts.root.split("/");
-  let root = labels[0];
-  if (labels.length > 1) {
-    if (spellingCost(r, labels[1]) < spellingCost(r, root)) root = labels[1];
-  } else {
-    const other = ENHARMONIC_ROOT[root];
-    if (other && spellingCost(r, root) >= 2 && spellingCost(r, other) < spellingCost(r, root)) {
-      root = other;
-      parts.root = other;
-    }
-  }
-  const notes = chordTones(r, root).map((t, i) => withOctave(t.name, r.rootMidi + r.quality.intervals[i]));
-  if (r.bassPc !== null && parts.bass) {
-    const bassMidi = parseNote(r.notes[0]) ?? r.rootMidi - 12;
-    notes.unshift(withOctave(parts.bass.split("/")[0], bassMidi));
-  }
-  return { parts, notes };
-}
 
 /** How long a chord rings for playback, and (arpeggio style) the gap between its notes — longer
     than a single note or an interval's two notes, since a full chord (especially an extended
@@ -146,8 +92,6 @@ const AFTER_CHORD_MS = 250;
 const FRAME_MS = 30;
 /** Clock reads from the mic callback and handlers only (never during render). */
 const nowMs = () => performance.now();
-/** A note name without its octave ("Bb3" → "Bb"). */
-const pitchName = (note: string) => note.replace(/-?\d+$/, "");
 
 const MIN_ROUND_COUNT = 5;
 const MAX_ROUND_COUNT = 50;
@@ -695,44 +639,20 @@ export default function GuessTheChord() {
     const r = session?.round;
     if (!session || !r || session.best !== null) return;
     if (nowMs() < session.listenFrom) return;
-    if (freq === null) {
-      session.stable = 0;
-      session.last = null;
-      setHeard(null);
+    const event = singBackFrame(session, freq, r.notes, cfgRef.current);
+    if (event.kind === "silence") setHeard(null);
+    if (event.kind !== "hit" && event.kind !== "wrong") return;
+    const { cents } = event;
+    const text = `${noteGlyphs(pitchName(event.note))} (${cents > 0 ? "+" : ""}${cents}¢)`;
+    if (event.kind === "wrong") {
+      setHeard({ text, wrong: true });
       return;
     }
-    const cfg = cfgRef.current;
-    const nearest = Math.round(frequencyToMidi(freq));
-    const pc = ((nearest % 12) + 12) % 12;
-    if (nearest === session.last) session.stable++;
-    else {
-      session.last = nearest;
-      session.stable = 1;
-    }
-    if (session.stable < cfg.holdFrames) return;
-    const target = r.notes[session.sung];
-    if (!target) return;
-    const right = gradePitch(freq, target, { ignoreOctave: true, toleranceCents: cfg.toleranceCents }) === "correct";
-    const { note: heardNote, cents } = describePitch(freq);
-    const name = noteGlyphs(pitchName(heardNote));
-    if (right) {
-      session.sung++;
-      session.lastHitPc = pc;
-      session.stable = 0;
-      session.last = null;
-      setSungCount(session.sung);
-      setHeard({ text: `${name} (${cents > 0 ? "+" : ""}${cents}¢)`, wrong: false });
-      if (session.sung >= r.notes.length) {
-        session.answers.push("");
-        lockInRound(session.wrong ? "partial" : "correct");
-      }
-      return;
-    }
-    // Still holding the note just sung, on the way to the next: not a wrong note.
-    if (pc === session.lastHitPc) return;
-    if (session.stable === cfg.holdFrames) {
-      session.wrong = true;
-      setHeard({ text: `${name} (${cents > 0 ? "+" : ""}${cents}¢)`, wrong: true });
+    setSungCount(session.sung);
+    setHeard({ text, wrong: false });
+    if (event.grade) {
+      session.answers.push("");
+      lockInRound(event.grade);
     }
   }
 
