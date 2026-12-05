@@ -840,3 +840,12 @@ mark's list); audio by ear.
 Checked in headless Chromium (signed out, 1440): one tab in the strip, Back/Forward on a page
 (Metronome → Tuner → Back → Forward), arrows in each pane bar, a side view opened in a
 Tuner | Metronome split floating over it, no console errors.
+
+### Phones: the menu button in the side view (FB-35, 2026-12-05)
+
+On a phone the side view is full screen at z-[65], so opening a routine (or anything) there hid the
+top bar's ☰ and there was no way to the menu but Back. The side view's pane bar (`PaneBar` in
+`TilingLayout.tsx`) now has a ☰ on phones, which fires `openPhoneMenu()` (`lib/phoneMenu.ts`, a
+window event the `Sidebar` listens for). While the side view is open the drawer sits at z-[66], so
+it shows over it; the drawer's Tabs sheet and theme dialog close the side view first
+(`leaveSide`). Verified at 390, light and dark, signed in (a throwaway account, deleted after).
