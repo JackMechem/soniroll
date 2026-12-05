@@ -470,7 +470,7 @@ export const HELP_TOPICS: HelpTopic[] = [
       { title: "Timed or Listen", text: "Timed shows notes on a clock; Listen grades what you play into the mic." },
       { title: "Shed what's weak", text: "Struggles keeps score — drill just the notes you miss." },
     ],
-    features: ["Timed and Listen modes", "Per-string drills for string players", "Struggles and history", "Count-down rings"],
+    features: ["Timed and Listen modes", "Note names or notes on a staff", "Per-string drills for string players", "Struggles and history", "Count-down rings"],
     options: [
       { name: "Range", text: "Your instrument (the chip shows it, e.g. Bass · E1–G4), which sets the range of notes that can come up, and how sharps and flats are spelled." },
       { name: "Time per note", text: "Timed: how long each note stays on screen. Listen: how long you have to play it, and the pause before the next one." },
@@ -478,7 +478,7 @@ export const HELP_TOPICS: HelpTopic[] = [
       { name: "Microphone", text: "Which mic (Listen mode), tuning tolerance (how many cents off still counts), how long the note must be held, and half credit after a wrong note." },
       { name: "Drill every note", text: "Goes through every note in the range once; anything you miss comes back." },
       { name: "Ignore octave", text: "Accepts the right note in any octave and drops the octave number from the display." },
-      { name: "Sound & display", text: "Play the note out loud, show the next note ahead, and click sound feedback during the countdown." },
+      { name: "Sound & display", text: "Show each note as its name, on a staff (for learning to read music) or both, and in which clef; play the note out loud, show the next note ahead, and click sound feedback during the countdown." },
       { name: "Struggles", text: "Every note's results over time. Shed weak notes starts a run of just the ones you miss most; string players can shed one string." },
       { name: "History", text: "Your times for full runs with the same settings, so you can see yourself getting faster." },
     ],
